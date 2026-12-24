@@ -1,0 +1,102 @@
+# Postgres + Supabase Auth (login Google) + PostgREST + nginx com o frontend.
+# Variáveis: ver .env.example. Documentação: docs/self-hosting.md.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD:?}
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./deploy/db/00-bootstrap.sh:/docker-entrypoint-initdb.d/00-bootstrap.sh:ro
+    healthcheck:
+      # -h: ignora o servidor temporário do initdb, que só escuta no socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      default:
+        # Nomes únicos: "db"/"auth" são ambíguos na rede compartilhada do Dokploy.
+        aliases: [fitness-db]
+
+  auth:
+    image: supabase/gotrue:v2.200.0
+    restart: unless-stopped
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${PUBLIC_URL:?}/auth/v1
+      GOTRUE_SITE_URL: ${PUBLIC_URL}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_ADMIN_PASSWORD}@fitness-db:5432/postgres
+      GOTRUE_JWT_SECRET: ${JWT_SECRET:?}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "true"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${PUBLIC_URL}/auth/v1/callback
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      default:
+        aliases: [fitness-auth]
+
+  # Roda e termina. Depende do auth porque a tabela do app referencia auth.users.
+  migrate:
+    image: postgres:17-alpine
+    restart: "no"
+    entrypoint: ["sh", "/migrate.sh"]
+    environment:
+      PGHOST: fitness-db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./deploy/db/migrate.sh:/migrate.sh:ro
+      - ./supabase/migrations:/migrations:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+
+  rest:
+    image: postgrest/postgrest:v12.2.12
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@fitness-db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_JWT_AUD: authenticated
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      default:
+        aliases: [fitness-rest]
+
+  web:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${PUBLIC_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY:?}
+    restart: unless-stopped
+    depends_on:
+      - rest
+
+volumes:
+  db-data:
