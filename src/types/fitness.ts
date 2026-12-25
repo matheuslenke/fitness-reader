@@ -15,6 +15,8 @@ export interface Profile {
   name: string;
   metrics: Metric[];
   progressPhotos?: ProgressPhoto[];
+  /** Treinos por semana. Sem valor, vale o número de treinos do ciclo. */
+  weeklyGoal?: number;
 }
 
 export interface WeightEntry {
@@ -49,6 +51,8 @@ export type SessionExerciseStatus = "pending" | "completed" | "skipped";
 export type SessionSetProgress = {
   repetitions: number;
   completed: boolean;
+  /** Carga desta série; ausente em sessões antigas. */
+  weight?: number | null;
 };
 
 export interface SessionExercise {
@@ -70,6 +74,8 @@ export interface Session {
   startedAt: string;
   finishedAt: string | null;
   exercises: SessionExercise[];
+  /** Check-in lançado à mão, sem acompanhar os exercícios. */
+  manual?: boolean;
 }
 
 export interface AppData {
@@ -189,19 +195,10 @@ export interface AppSnapshot extends AppData {
   templateLibrary: TemplateLibrary;
 }
 
-export type ViewKey =
-  | "landing"
-  | "series"
-  | "metrics"
-  | "profile"
-  | "more"
-  | "history"
-  | "sessions"
-  | "session-tracker";
-
 export type ToastType = "info" | "success" | "error";
 
 export interface ToastState {
   text: string;
   type: ToastType;
+  action?: { label: string; onClick: () => void };
 }

@@ -159,29 +159,64 @@ export function generateId(): string {
   return "s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 9);
 }
 
+/** Data de calendário no fuso do aparelho (toISOString usaria UTC e viraria o dia às 21h). */
+export function dateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 export function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return dateKey(new Date());
 }
 
 export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function formatDateTime(iso: string | undefined): string {
-  if (!iso) return "";
-  try {
-    const d = new Date(iso);
-    const date = d.toLocaleDateString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-    const time = d.toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    return `${date} ${time}`;
-  } catch {
-    return iso;
-  }
+/** "2026-11-28" → "28 nov"; inclui o ano quando não é o atual. */
+export function formatShortDate(key: string): string {
+  const date = new Date(`${key}T12:00:00`);
+  const isCurrentYear = date.getFullYear() === new Date().getFullYear();
+  return date
+    .toLocaleDateString("pt-BR", {
+      day: "numeric",
+      month: "short",
+      ...(isCurrentYear ? {} : { year: "2-digit" }),
+    })
+    .replace(/ de /g, " ")
+    .replace(".", "");
+}
+
+/** "2026-11-28" → "sábado, 28 de novembro". */
+export function formatLongDate(key: string): string {
+  return new Date(`${key}T12:00:00`).toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+/** "2026-11" → "novembro de 2026". */
+export function formatMonth(monthKey: string): string {
+  return new Date(`${monthKey}-15T12:00:00`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function formatKg(weight: number): string {
+  return `${String(weight).replace(".", ",")} kg`;
+}
+
+/** Vazio → null; número inválido ou negativo → undefined. */
+export function parseDecimal(value: string): number | null | undefined {
+  const normalized = value.trim().replace(",", ".");
+  if (normalized === "") return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }

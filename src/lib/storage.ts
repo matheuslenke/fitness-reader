@@ -14,7 +14,9 @@ import type {
   SessionStatus,
   TemplateLibrary,
 } from "../types/fitness";
+import { findLoadHistory, getLoadHistories } from "./checkins";
 import {
+  dateKey,
   generateId,
   getSuggestedRepetitionCount,
   nowIso,
@@ -54,6 +56,7 @@ export function ensureProfileExtras(data: AppData): AppData {
       progressPhotos: Array.isArray(profile.progressPhotos)
         ? profile.progressPhotos
         : [],
+      ...(profile.weeklyGoal != null ? { weeklyGoal: profile.weeklyGoal } : {}),
     },
     sessions,
   };
@@ -304,26 +307,6 @@ export function addProfileMetric(
   };
 }
 
-export function addSeriesMetric(
-  snapshot: AppSnapshot,
-  seriesId: string,
-  bodyWeight: number,
-  bodyFatPercent: number | null,
-): AppSnapshot {
-  const series = getSeriesById(snapshot, seriesId);
-  if (!series) return snapshot;
-
-  const metric: Metric = {
-    date: todayStr(),
-    bodyWeight,
-    bodyFatPercent,
-  };
-
-  return updateSeries(snapshot, seriesId, {
-    metrics: [metric, ...(series.metrics ?? [])],
-  });
-}
-
 export function addProgressPhoto(
   snapshot: AppSnapshot,
   photo: Omit<ProgressPhoto, "id">,
@@ -340,66 +323,24 @@ export function addProgressPhoto(
   };
 }
 
-export function getExerciseHistory(
-  series: Series,
-  exerciseId: string,
-): { date: string; weight: number }[] {
-  const weights = series.exerciseWeights?.[exerciseId] ?? [];
-  return weights.slice(0, 20);
-}
-
-export function getCurrentExerciseWeight(
-  series: Series,
-  exerciseId: string,
-): string {
-  const history = getExerciseHistory(series, exerciseId);
-  return history.length > 0 ? String(history[0]!.weight) : "";
-}
-
 export function addExerciseWeightEntry(
   snapshot: AppSnapshot,
   seriesId: string,
   exerciseId: string,
   weight: number,
+  date: string = todayStr(),
 ): AppSnapshot {
   const series = getSeriesById(snapshot, seriesId);
   if (!series) return snapshot;
 
   const exerciseWeights = { ...(series.exerciseWeights ?? {}) };
   const list = [...(exerciseWeights[exerciseId] ?? [])];
-  list.unshift({ date: todayStr(), weight });
+  list.unshift({ date, weight });
+  // Um treino finalizado com atraso entra na data em que aconteceu.
+  list.sort((a, b) => b.date.localeCompare(a.date));
   exerciseWeights[exerciseId] = list.slice(0, 50);
 
   return updateSeries(snapshot, seriesId, { exerciseWeights });
-}
-
-export interface GlobalMetricsResult {
-  weight: number | null;
-  bodyFat: number | null;
-  exerciseCount: number;
-  allMetrics: Metric[];
-}
-
-export function getGlobalMetrics(data: AppData): GlobalMetricsResult {
-  const metrics = data.profile?.metrics ?? [];
-  const latest = metrics[0] ?? null;
-  const weight = latest ? latest.bodyWeight : null;
-  const bodyFat =
-    latest != null && latest.bodyFatPercent != null
-      ? latest.bodyFatPercent
-      : null;
-
-  let exerciseCount = 0;
-  for (const series of data.series) {
-    const exerciseWeights = series.exerciseWeights ?? {};
-    for (const exerciseId of Object.keys(exerciseWeights)) {
-      if ((exerciseWeights[exerciseId] ?? []).length > 0) {
-        exerciseCount++;
-      }
-    }
-  }
-
-  return { weight, bodyFat, exerciseCount, allMetrics: metrics };
 }
 
 export function exerciseLibraryToTemplateLibrary(
@@ -537,14 +478,40 @@ function updateSessionInSnapshot(
   };
 }
 
-function createSessionSetProgress(exercise: Exercise): SessionSetProgress[] {
+function createSessionSetProgress(
+  exercise: Exercise,
+  previousSets: SessionSetProgress[] | undefined,
+  lastWeight: number | null,
+): SessionSetProgress[] {
   const setCountMatch = exercise.sets.match(/\d+/);
   const parsedSetCount = setCountMatch ? Number(setCountMatch[0]) : 1;
   const setCount = Math.min(20, Math.max(1, parsedSetCount));
   return Array.from({ length: setCount }, (_, index) => ({
     repetitions: getSuggestedRepetitionCount(exercise.reps, index),
     completed: false,
+    weight: previousSets?.[index]?.weight ?? lastWeight,
   }));
+}
+
+/** Última vez que o exercício foi feito em uma sessão finalizada do ciclo. */
+export function getPreviousSessionExercise(
+  data: AppData,
+  seriesId: string,
+  exerciseId: string,
+  before: string,
+): { session: Session; exercise: SessionExercise } | null {
+  let previous: { session: Session; exercise: SessionExercise } | null = null;
+  for (const session of data.sessions) {
+    if (session.status !== "finished" || session.seriesId !== seriesId) continue;
+    if (session.startedAt >= before) continue;
+    if (previous && session.startedAt <= previous.session.startedAt) continue;
+    const exercise = session.exercises.find(
+      (candidate) =>
+        candidate.exerciseId === exerciseId && candidate.status === "completed",
+    );
+    if (exercise) previous = { session, exercise };
+  }
+  return previous;
 }
 
 export function createSession(
@@ -556,19 +523,37 @@ export function createSession(
   if (!series) return snapshot;
 
   const exercisesInGroup = series.exercisesByGroup?.[group] ?? [];
-  const exercises: SessionExercise[] = exercisesInGroup.map((exercise) => ({
-    exerciseId: exercise.id,
-    weight: series.exerciseWeights?.[exercise.id]?.[0]?.weight ?? null,
-    status: "pending",
-    setProgress: createSessionSetProgress(exercise),
-  }));
+  const startedAt = nowIso();
+  const loadHistories = getLoadHistories(snapshot);
+  const exercises: SessionExercise[] = exercisesInGroup.map((exercise) => {
+    const weight =
+      series.exerciseWeights?.[exercise.id]?.[0]?.weight ??
+      findLoadHistory(loadHistories, exercise.name)?.points.at(-1)?.weight ??
+      null;
+    const previous = getPreviousSessionExercise(
+      snapshot,
+      seriesId,
+      exercise.id,
+      startedAt,
+    );
+    return {
+      exerciseId: exercise.id,
+      weight,
+      status: "pending",
+      setProgress: createSessionSetProgress(
+        exercise,
+        previous?.exercise.setProgress,
+        weight,
+      ),
+    };
+  });
 
   const session: Session = {
     id: generateId(),
     seriesId,
     group,
     status: "ongoing",
-    startedAt: nowIso(),
+    startedAt,
     finishedAt: null,
     exercises,
   };
@@ -605,6 +590,7 @@ export function updateSessionStatus(
         session.seriesId,
         exercise.exerciseId,
         exercise.weight,
+        dateKey(new Date(session.startedAt)),
       );
     }
   }
@@ -638,4 +624,77 @@ export function updateSessionExercise(
   });
 
   return updateSessionInSnapshot(snapshot, sessionId, { exercises });
+}
+
+/** Grava as séries e deriva delas a carga e o status do exercício. */
+export function updateSessionSets(
+  snapshot: AppSnapshot,
+  sessionId: string,
+  exerciseId: string,
+  sets: SessionSetProgress[],
+): AppSnapshot {
+  const doneSets = sets.filter((set) => set.completed);
+  const weights = (doneSets.length > 0 ? doneSets : sets)
+    .map((set) => set.weight)
+    .filter((weight): weight is number => weight != null);
+
+  return updateSessionExercise(snapshot, sessionId, exerciseId, {
+    setProgress: sets,
+    weight: weights.length > 0 ? Math.max(...weights) : null,
+    status: doneSets.length === sets.length ? "completed" : "pending",
+  });
+}
+
+/** Horário fixo no meio do dia: o que importa em um check-in manual é a data. */
+function dateToIso(date: string): string {
+  return date === todayStr() ? nowIso() : new Date(`${date}T12:00:00`).toISOString();
+}
+
+export function addManualCheckin(
+  snapshot: AppSnapshot,
+  payload: { date: string; seriesId: string; group: string },
+): AppSnapshot {
+  const startedAt = dateToIso(payload.date);
+  const session: Session = {
+    id: generateId(),
+    seriesId: payload.seriesId,
+    group: payload.group,
+    status: "finished",
+    startedAt,
+    finishedAt: startedAt,
+    exercises: [],
+    manual: true,
+  };
+  return { ...snapshot, sessions: [session, ...snapshot.sessions] };
+}
+
+/** Muda o dia do treino mantendo o horário e a duração. */
+export function moveSession(
+  snapshot: AppSnapshot,
+  sessionId: string,
+  date: string,
+): AppSnapshot {
+  const session = getSessionById(snapshot, sessionId);
+  if (!session) return snapshot;
+  const previousStart = new Date(session.startedAt);
+  const [year = 1970, month = 1, day = 1] = date.split("-").map(Number);
+  const nextStart = new Date(previousStart);
+  nextStart.setFullYear(year, month - 1, day);
+  const shift = nextStart.getTime() - previousStart.getTime();
+
+  return updateSessionInSnapshot(snapshot, sessionId, {
+    startedAt: nextStart.toISOString(),
+    finishedAt: session.finishedAt
+      ? new Date(new Date(session.finishedAt).getTime() + shift).toISOString()
+      : null,
+  });
+}
+
+/** Devolve a sessão a um estado anterior (desfazer). */
+export function restoreSession(snapshot: AppSnapshot, session: Session): AppSnapshot {
+  return updateSessionInSnapshot(snapshot, session.id, session);
+}
+
+export function setWeeklyGoal(snapshot: AppSnapshot, weeklyGoal: number): AppSnapshot {
+  return { ...snapshot, profile: { ...snapshot.profile, weeklyGoal } };
 }
