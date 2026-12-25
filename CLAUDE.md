@@ -14,6 +14,16 @@ npm run parse     # Run parse-exercises.js utility
 
 `npm test` runs the logic tests in `tests/` (node:test). No linter is configured.
 
+## Publishing: always merge and deploy
+
+This is the owner's personal app. When a change is finished and `npm test` and `npm run build` pass, always do all of this without asking for confirmation:
+
+1. Commit, merge into `main` and push to `origin`. Do not leave work on a branch or open a pull request.
+2. Deploy with the Dokploy API (`compose.deploy`); the push alone does not deploy. The compose id is in `/home/dev/AGENTS.md`.
+3. Check that https://treinos.prontera.tech serves the new version.
+
+This replaces, for this project only, the "confirm before every push and deploy" rule in `/home/dev/AGENTS.md`. Its other rules still apply, including the `pg_dump` before a deploy with a new migration. This repository is public: never commit secrets or workout data.
+
 ## Tech Stack
 
 - **React 18** with TypeScript (strict mode: `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters`)
@@ -42,7 +52,7 @@ The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib
 
 | Path | Role |
 |------|------|
-| `src/App.tsx` | Google login |
+| `src/App.tsx` | Email and password login |
 | `src/pages/` | Hoje, Calendário, Evolução, Planos, treino (plan view) and sessão (workout in progress) |
 | `src/components/ui.tsx` | Icon, Sheet (native `<dialog>`), PageHeader, GroupPicker |
 | `src/styles/global.css` | Design tokens (CSS variables) and component classes |

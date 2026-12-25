@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { TrainingApp } from "./TrainingApp";
 import { Spinner } from "./components/ui";
@@ -36,17 +36,23 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!supabase) return;
+    const form = new FormData(event.currentTarget);
     setError("");
     setIsSigningIn(true);
-    const { error: signInError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: window.location.origin },
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: String(form.get("email")).trim(),
+      password: String(form.get("password")),
     });
+    setIsSigningIn(false);
     if (signInError) {
-      setError("Não foi possível abrir o login do Google. Tente de novo.");
-      setIsSigningIn(false);
+      setError(
+        signInError.code === "invalid_credentials"
+          ? "E-mail ou senha incorretos."
+          : "Não foi possível entrar agora. Confira a internet e tente de novo.",
+      );
     }
   };
 
@@ -62,10 +68,20 @@ function App() {
       <main className="splash">
         <img src="/icon.svg" alt="" width={72} height={72} />
         <h1>Seus treinos e check-ins em um só lugar</h1>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <button type="button" className="btn btn--primary btn--big" onClick={() => void handleSignIn()} disabled={isSigningIn || !supabase}>
-          {isSigningIn ? <Spinner /> : "Entrar com Google"}
-        </button>
+        <form className="stack login" onSubmit={(event) => void handleSignIn(event)}>
+          <label className="field">
+            <span>E-mail</span>
+            <input name="email" type="email" autoComplete="username" required />
+          </label>
+          <label className="field">
+            <span>Senha</span>
+            <input name="password" type="password" autoComplete="current-password" required />
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button type="submit" className="btn btn--primary btn--big btn--block" disabled={isSigningIn || !supabase}>
+            {isSigningIn ? <Spinner /> : "Entrar"}
+          </button>
+        </form>
       </main>
     );
   }

@@ -1,4 +1,4 @@
-# Postgres + Supabase Auth (login Google) + PostgREST + nginx com o frontend.
+# Postgres + Supabase Auth (e-mail e senha) + PostgREST + nginx com o frontend.
 # Variáveis: ver .env.example. Documentação: docs/self-hosting.md.
 services:
   db:
@@ -37,13 +37,11 @@ services:
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "false"
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-true}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
-      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "true"
-      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
-      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:?}
-      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${PUBLIC_URL}/auth/v1/callback
+      # Limita tentativas de login por IP (cabeçalho definido pelo Traefik).
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-Ip
     depends_on:
       db:
         condition: service_healthy
