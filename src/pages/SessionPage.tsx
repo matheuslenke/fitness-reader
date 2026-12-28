@@ -3,12 +3,13 @@ import { getSessionDay, isForgotten, parseRestSeconds, countDoneExercises, getDu
 import { getPreviousSessionExercise, getSeriesById } from "../lib/storage";
 import { navigate } from "../lib/router";
 import {
-  formatKg, formatLongDate, formatShortDate, getEmbedUrl, getSuggestedRepetitionCount,
+  formatKg, formatLongDate, formatShortDate, getSuggestedRepetitionCount,
   MAX_REPETITION_COUNT, parseDecimal, plural, todayStr,
 } from "../lib/utils";
 import type { AppSnapshot, Exercise, Session, SessionExercise, SessionSetProgress } from "../types/fitness";
 import { RestBar, unlockSound } from "../components/RestBar";
 import type { Rest } from "../components/RestBar";
+import { hasExecution } from "../components/ExecutionSheet";
 import { WorkoutPreparation } from "../components/WorkoutPreparation";
 import { Icon, PageHeader, Sheet } from "../components/ui";
 
@@ -20,7 +21,7 @@ type SessionPageProps = {
   onFinish: (session: Session) => void;
   onDiscard: (session: Session) => void;
   onMove: (session: Session, date: string) => void;
-  onPlayVideo: (exercise: Exercise) => void;
+  onShowExecution: (exercise: Exercise) => void;
 };
 
 const SEQUENCE_LABEL = { "bi-set": "Bi-set", "tri-set": "Tri-set", circuit: "Circuito" } as const;
@@ -122,7 +123,7 @@ function SetRow({
 }
 
 export function SessionPage({
-  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onPlayVideo,
+  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution,
 }: SessionPageProps) {
   const series = getSeriesById(snapshot, session.seriesId);
   const byId = new Map((series?.exercisesByGroup?.[session.group] ?? []).map((exercise) => [exercise.id, exercise]));
@@ -270,8 +271,8 @@ export function SessionPage({
                       ))}
                     </ol>
                     <div className="btn-row">
-                      {getEmbedUrl(exercise.videoUrl) && (
-                        <button type="button" className="btn btn--quiet" onClick={() => onPlayVideo(exercise)}><Icon name="play" size={18} /> Ver execução</button>
+                      {hasExecution(exercise) && (
+                        <button type="button" className="btn btn--quiet" onClick={() => onShowExecution(exercise)}><Icon name="play" size={18} /> Ver execução</button>
                       )}
                       {!readOnly && (
                         <button

@@ -5,8 +5,8 @@ import { MetricsSheet, PhotoSheet } from "./components/BodySheets";
 import { CheckinSheet } from "./components/CheckinSheet";
 import { CycleSheet } from "./components/CycleSheet";
 import type { CyclePayload } from "./components/CycleSheet";
+import { ExecutionSheet } from "./components/ExecutionSheet";
 import { PlanSheet } from "./components/PlanSheet";
-import { VideoSheet } from "./components/VideoSheet";
 import { Icon, PageHeader, Sheet, Spinner } from "./components/ui";
 import type { IconName } from "./components/ui";
 import { getNextGroup, getSessionDay, getWeeklyGoal, isForgotten } from "./lib/checkins";
@@ -37,7 +37,7 @@ type Overlay =
   | { type: "checkin"; day: string }
   | { type: "cycle"; series: Series | null; templateId?: string }
   | { type: "plan"; template: PlanTemplate }
-  | { type: "video"; exercise: Exercise }
+  | { type: "execution"; exercise: Exercise }
   | { type: "confirm"; title: string; text: string; action: string; danger?: boolean; onConfirm: () => void };
 
 const TABS: { route: Route; label: string; icon: IconName }[] = [
@@ -207,7 +207,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
     showToast(`${plural(library.templates.length, "plano importado", "planos importados")}.`);
   };
 
-  const openVideo = (exercise: Exercise) => setOverlay({ type: "video", exercise });
+  const openExecution = (exercise: Exercise) => setOverlay({ type: "execution", exercise });
   const openCheckin = (day: string) => setOverlay({ type: "checkin", day });
   const openNewCycle = (templateId?: string) => setOverlay({ type: "cycle", series: null, templateId });
 
@@ -280,7 +280,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           group={route.group}
           onStart={startSession}
           onAddLoad={(seriesId, exerciseId, weight) => mutate((current) => addExerciseWeightEntry(current, seriesId, exerciseId, weight))}
-          onPlayVideo={openVideo}
+          onShowExecution={openExecution}
         />
       )}
       {page === "session" && routedSession && (
@@ -295,7 +295,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           onFinish={finishSession}
           onDiscard={removeSession}
           onMove={(session, date) => mutate((current) => moveSession(current, session.id, date))}
-          onPlayVideo={openVideo}
+          onShowExecution={openExecution}
         />
       )}
 
@@ -390,7 +390,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           }}
         />
       )}
-      <VideoSheet exercise={overlay?.type === "video" ? overlay.exercise : null} onClose={closeOverlay} />
+      {overlay?.type === "execution" && <ExecutionSheet exercise={overlay.exercise} onClose={closeOverlay} />}
       {overlay?.type === "confirm" && (
         <Sheet key="confirm" open onClose={closeOverlay} title={overlay.title}>
           <p>{overlay.text}</p>

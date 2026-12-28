@@ -55,7 +55,14 @@ The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib
 | `src/App.tsx` | Email and password login |
 | `src/pages/` | Hoje, Calendário, Evolução, Planos, treino (plan view) and sessão (workout in progress) |
 | `src/components/ui.tsx` | Icon, Sheet (native `<dialog>`), PageHeader, GroupPicker |
+| `src/lib/models3d.ts` | Finds the 3D model of an exercise by name; Portuguese labels for muscles and mistakes |
+| `src/data/exercise-models.json` | Exercise name → TalktoFit model id (`similar` = closest movement, not exact) |
+| `src/vendor/talktofit-player/` | Upstream 3D player, unmodified. Do not edit |
 | `src/styles/global.css` | Design tokens (CSS variables) and component classes |
+
+### 3D models
+
+From [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the clips, bodies and equipment our exercises use are in `public/models3d/<upstream commit>/`. When a plan brings a new exercise name, add it to `exercise-models.json`; for a model not copied yet, clone upstream and run `node scripts/sync-models3d.mjs <clone>`. New upstream labels need a translation in `models3d.ts` (a test checks). Keep the license files and the credit in `AccountSheet`.
 
 ## Conventions
 

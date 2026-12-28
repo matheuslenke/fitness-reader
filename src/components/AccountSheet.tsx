@@ -1,3 +1,4 @@
+import { MODELS_URL } from "../lib/models3d";
 import { Icon, Sheet } from "./ui";
 
 type AccountSheetProps = {
@@ -42,6 +43,10 @@ export function AccountSheet({ username, weeklyGoal, onChangeGoal, onExport, onI
           />
         </label>
         <button type="button" className="btn btn--danger btn--block" onClick={onLogout}>Sair da conta</button>
+        <p className="muted">
+          Modelos 3D: <a className="link" href={`${MODELS_URL}/LICENSE.txt`} target="_blank" rel="noreferrer">TalktoFit 3D Exercises</a> e{" "}
+          <a className="link" href={`${MODELS_URL}/equipment/gym3d-LICENSE.txt`} target="_blank" rel="noreferrer">gym3d</a>, licença MIT.
+        </p>
       </div>
     </Sheet>
   );

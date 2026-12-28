@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { findLoadHistory, getLoadHistories, getSeriesGroups } from "../lib/checkins";
 import { navigate } from "../lib/router";
-import { formatKg, getEmbedUrl, plural } from "../lib/utils";
+import { formatKg, plural } from "../lib/utils";
 import type { AppSnapshot, Exercise, Series } from "../types/fitness";
 import { ExerciseSheet } from "../components/ExerciseSheet";
+import { hasExecution } from "../components/ExecutionSheet";
 import { WorkoutPreparation } from "../components/WorkoutPreparation";
 import { GroupPicker, Icon, PageHeader } from "../components/ui";
 
@@ -13,10 +14,10 @@ type WorkoutPageProps = {
   group: string;
   onStart: (seriesId: string, group: string) => void;
   onAddLoad: (seriesId: string, exerciseId: string, weight: number) => void;
-  onPlayVideo: (exercise: Exercise) => void;
+  onShowExecution: (exercise: Exercise) => void;
 };
 
-export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onPlayVideo }: WorkoutPageProps) {
+export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onShowExecution }: WorkoutPageProps) {
   const [selected, setSelected] = useState<Exercise | null>(null);
   const histories = getLoadHistories(snapshot);
   const exercises = series.exercisesByGroup?.[group] ?? [];
@@ -47,8 +48,8 @@ export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onPla
                   </span>
                   <span className="session-row__value">{last ? formatKg(last.weight) : "–"}</span>
                 </button>
-                {getEmbedUrl(exercise.videoUrl) && (
-                  <button type="button" className="icon-btn icon-btn--quiet" aria-label={`Ver execução de ${exercise.name}`} onClick={() => onPlayVideo(exercise)}>
+                {hasExecution(exercise) && (
+                  <button type="button" className="icon-btn icon-btn--quiet" aria-label={`Ver execução de ${exercise.name}`} onClick={() => onShowExecution(exercise)}>
                     <Icon name="play" size={18} />
                   </button>
                 )}
