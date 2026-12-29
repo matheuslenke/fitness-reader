@@ -1,18 +1,21 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Personal workout tracker (PWA-style, mobile-first, pt-BR) at https://treinos.prontera.tech: today's workout, check-in calendar, load progress and training plans.
 
 ## Commands
 
 ```bash
-npm run dev       # Start Vite dev server (port 5173)
-npm run build     # TypeScript check + Vite production build
-npm run preview   # Preview production build
-npm run serve     # Serve dist/ on port 3000
-npm run parse     # Run parse-exercises.js utility
+npm ci            # Install
+npm run dev       # Vite dev server (port 5173)
+npm test          # Logic tests in tests/ (node:test, modules loaded through Vite)
+npm run build     # Type check (tsc -b) + production build
+npm run preview   # Preview the production build
+node --test tests/checkins.test.mjs   # One test file
 ```
 
-`npm test` runs the logic tests in `tests/` (node:test). No linter is configured.
+There is no linter and there are no component tests: check UI changes in a browser at phone width.
+
+`npm run dev` needs `.env.development.local` (copy `.env.development.local.example`) with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; without it the login screen only shows a configuration error. `npm test` and `npm run build` need no variables.
 
 ## Publishing: always merge and deploy
 
@@ -22,7 +25,9 @@ This is the owner's personal app. When a change is finished and `npm test` and `
 2. Deploy with the Dokploy API (`compose.deploy`); the push alone does not deploy. The compose id is in `/home/dev/AGENTS.md`.
 3. Check that https://treinos.prontera.tech serves the new version.
 
-This replaces, for this project only, the "confirm before every push and deploy" rule in `/home/dev/AGENTS.md`. Its other rules still apply, including the `pg_dump` before a deploy with a new migration. This repository is public: never commit secrets or workout data.
+A change that only touches documentation does not alter the app, so it skips steps 2 and 3. `/home/dev/AGENTS.md` exists only on the owner's server: in an environment without it (such as a cloud session), push to `main` and say plainly that the deploy is still pending.
+
+This replaces, for this project only, the "confirm before every push and deploy" rule in `/home/dev/AGENTS.md`. Its other rules still apply, including the `pg_dump` before a deploy with a new migration. This repository is public: never commit secrets, exported snapshots or workout history. Bundled plans in `imports/` are public too: leave the personal fields of `metadata.questionnaireContext` (weight, age, health) empty in new ones.
 
 ## Tech Stack
 
@@ -31,13 +36,20 @@ This replaces, for this project only, the "confirm before every push and deploy"
 - **Tailwind CSS 3** with `tw-` prefix on all utilities (configured in `tailwind.config.js`)
 - **No routing library** — hash routes in `src/lib/router.ts` (`#/hoje`, `#/calendario/<dia>`, `#/sessao/<id>`...)
 - **No state management library** — one snapshot per user, held by `useSyncedSnapshot`
-- **Supabase** (Auth + PostgREST), self-hosted: see `docs/self-hosting.md`. `convex/` is legacy and unused.
+- **Supabase** (Auth + PostgREST), self-hosted with Docker Compose on Dokploy: see `docs/self-hosting.md`
+- **three.js** for the 3D exercise player
 
 ## Architecture
 
 ### Data flow
 
-The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib/useSyncedSnapshot.ts` loads it and exposes `mutate(update)`: the edit applies immediately, is kept in localStorage while unsent, and is written in the background with retries. If loading fails, show the error screen; never fall back to an empty snapshot, because the next write would erase the user's data.
+The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib/useSyncedSnapshot.ts` loads it and exposes `mutate(update)`: the edit applies immediately, is kept in localStorage while unsent, and is written in the background with retries. If loading fails, show the error screen; never fall back to an empty snapshot, because the next write would erase the user's data. If unsent edits meet a newer server version, the user picks one (`conflict` phase).
+
+Every read and write goes through `ensureAppSnapshot`. When adding a field:
+
+- In `Profile`: also copy it in `ensureProfileExtras`, which drops fields it does not know.
+- At the top level of `AppSnapshot`: also return it from `ensureAppSnapshot`, add a column in a new file in `supabase/migrations/`, and map it in `src/lib/supabaseAppState.ts`. Never edit a migration that was already applied.
+- Data already saved lacks the field, so make it optional or give it a default.
 
 `src/TrainingApp.tsx` owns the snapshot, overlays and toasts, and passes data and callbacks to pages. State transitions are pure functions in `src/lib/storage.ts`; derived data (check-ins, rotation, streak, load history) is in `src/lib/checkins.ts`.
 
@@ -58,11 +70,26 @@ The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib
 | `src/lib/models3d.ts` | Finds the 3D model of an exercise by name; Portuguese labels for muscles and mistakes |
 | `src/data/exercise-models.json` | Exercise name → TalktoFit model id (`similar` = closest movement, not exact) |
 | `src/vendor/talktofit-player/` | Upstream 3D player, unmodified. Do not edit |
+| `src/data/exercises.ts` | Bundled plans, from `exercises.json` and `imports/*.json` |
+| `src/types/fitness.ts` | Domain types |
+| `supabase/migrations/` | Applied in order by the `migrate` service on each deploy |
 | `src/styles/global.css` | Design tokens (CSS variables) and component classes |
+
+### Bundled plans
+
+To add a plan, put its JSON in `imports/` (`{ "templates": [PlanTemplate] }`), register it in `src/data/exercises.ts`, and give every new exercise name a 3D model (below; a test checks).
+
+`ensureAppSnapshot` adds bundled plans that are missing from a saved library, matching by template `id`. So keep ids stable, and note that editing the JSON of an existing plan does not reach users who already have it. Cycles are copies: editing a plan in the app only updates video links in its existing cycles.
 
 ### 3D models
 
 From [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the clips, bodies and equipment our exercises use are in `public/models3d/<upstream commit>/`. When a plan brings a new exercise name, add it to `exercise-models.json`; for a model not copied yet, clone upstream and run `node scripts/sync-models3d.mjs <clone>`. New upstream labels need a translation in `models3d.ts` (a test checks). Keep the license files and the credit in `AccountSheet`.
+
+### Legacy, do not use or extend
+
+- `convex/`, and the `convex:dev`, `deploy*`, `supabase:migrate*` and `vercel:env:sync` scripts: from before self-hosting.
+- `README.md` still describes Convex and Vercel, and `.env.production` points to the old Supabase project (the Dockerfile overrides it). Trust this file and `docs/self-hosting.md`.
+- `firecrawl.ts`, `parse-exercises.js` (`npm run parse`, overwrites `exercises.json`) and the scraped files at the root (`site.html`, `treino.html`, `result.*`, `scrapeResponse.*`). `exercises.json` itself is in use.
 
 ## Conventions
 
