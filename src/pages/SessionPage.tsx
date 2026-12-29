@@ -28,6 +28,9 @@ type SessionPageProps = {
   onShowExecution: (exercise: Exercise) => void;
   /** A execução em tela cheia está aberta por cima do treino. */
   executionOpen: boolean;
+  /** Fica fora da tela para o descanso continuar enquanto outra é aberta. */
+  rest: Rest | null;
+  onChangeRest: (rest: Rest | null) => void;
 };
 
 const SEQUENCE_LABEL = { "bi-set": "Bi-set", "tri-set": "Tri-set", circuit: "Circuito" } as const;
@@ -127,7 +130,7 @@ function SetRow({
 }
 
 export function SessionPage({
-  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution, executionOpen,
+  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution, executionOpen, rest, onChangeRest,
 }: SessionPageProps) {
   const series = getSeriesById(snapshot, session.seriesId);
   const byId = new Map(
@@ -143,7 +146,6 @@ export function SessionPage({
   const [openId, setOpenId] = useState<string | null>(
     () => (readOnly ? null : (items.find(({ item }) => item.status === "pending")?.exercise.id ?? null)),
   );
-  const [rest, setRest] = useState<Rest | null>(null);
   const [confirming, setConfirming] = useState(false);
   useWakeLock(!readOnly);
 
@@ -173,7 +175,7 @@ export function SessionPage({
     // Em bi-set o descanso vem só depois do último exercício do bloco.
     if (current.sequenceId && current.sequenceId === following?.sequenceId) return;
     const seconds = parseRestSeconds(current.rest);
-    if (seconds > 0) setRest({ endsAt: Date.now() + seconds * 1000, total: seconds });
+    if (seconds > 0) onChangeRest({ endsAt: Date.now() + seconds * 1000, total: seconds });
   };
 
   const toggleSet = (itemIndex: number, setIndex: number) => {
@@ -214,6 +216,7 @@ export function SessionPage({
         eyebrow={readOnly || forgotten ? formatLongDate(day) : (series?.name ?? "Treino")}
         title={`Treino ${session.group}`}
         onBack={() => navigate(readOnly ? { page: "calendar", day } : { page: "today" })}
+        action={<button type="button" className="icon-btn" aria-label="Buscar exercícios" onClick={() => navigate({ page: "exercises" })}><Icon name="search" /></button>}
       />
       <Page>
         {readOnly ? (
@@ -327,7 +330,7 @@ export function SessionPage({
           <AnimatePresence>
             {rest && (
               <motion.div key="rest" className="rest-wrap" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }}>
-                <RestBar rest={rest} onChange={setRest} />
+                <RestBar rest={rest} onChange={onChangeRest} />
               </motion.div>
             )}
           </AnimatePresence>

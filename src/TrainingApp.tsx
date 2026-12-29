@@ -9,7 +9,9 @@ import { ConnectAISheet } from "./components/ConnectAISheet";
 import { CycleSheet } from "./components/CycleSheet";
 import type { CyclePayload } from "./components/CycleSheet";
 import { ExecutionSheet } from "./components/ExecutionSheet";
+import type { ExecutionTarget } from "./components/ExecutionSheet";
 import { FinishSheet } from "./components/FinishSheet";
+import type { Rest } from "./components/RestBar";
 import { PlanSheet } from "./components/PlanSheet";
 import { Icon, PageHeader, Sheet, Spinner } from "./components/ui";
 import type { IconName } from "./components/ui";
@@ -25,13 +27,14 @@ import {
 import { useSyncedSnapshot } from "./lib/useSyncedSnapshot";
 import { formatLongDate, formatShortDate, plural, todayStr } from "./lib/utils";
 import { CalendarPage } from "./pages/CalendarPage";
+import { ExercisesPage } from "./pages/ExercisesPage";
 import { PlansPage } from "./pages/PlansPage";
 import { ProgressPage } from "./pages/ProgressPage";
 import { SessionPage } from "./pages/SessionPage";
 import { TodayPage } from "./pages/TodayPage";
 import { WorkoutPage } from "./pages/WorkoutPage";
 import type {
-  AppSnapshot, Exercise, ExerciseLibrary, PlanTemplate, Series, Session, TemplateLibrary, ToastState,
+  AppSnapshot, ExerciseLibrary, PlanTemplate, Series, Session, TemplateLibrary, ToastState,
 } from "./types/fitness";
 
 type Overlay =
@@ -42,7 +45,7 @@ type Overlay =
   | { type: "checkin"; day: string }
   | { type: "cycle"; series: Series | null; templateId?: string }
   | { type: "plan"; template: PlanTemplate }
-  | { type: "execution"; exercise: Exercise }
+  | { type: "execution"; exercise: ExecutionTarget }
   | { type: "finished"; session: Session }
   | { type: "confirm"; title: string; text: string; action: string; danger?: boolean; onConfirm: () => void };
 
@@ -61,6 +64,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
   const route = useRoute();
   const { state, syncStatus, mutate, reload, resolveConflict } = useSyncedSnapshot(user);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [rest, setRest] = useState<(Rest & { sessionId: string }) | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number>();
@@ -214,7 +218,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
     showToast(`${plural(library.templates.length, "plano importado", "planos importados")}.`);
   };
 
-  const openExecution = (exercise: Exercise) => setOverlay({ type: "execution", exercise });
+  const openExecution = (exercise: ExecutionTarget) => setOverlay({ type: "execution", exercise });
   const openCheckin = (day: string) => setOverlay({ type: "checkin", day });
   const openConnectAI = () => setOverlay({ type: "connect" });
   const openNewCycle = (templateId?: string) => setOverlay({ type: "cycle", series: null, templateId });
@@ -243,6 +247,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
                   <Flame size={18} /> {streak}
                 </span>
               )}
+              <button type="button" className="icon-btn" aria-label="Buscar exercícios" onClick={() => navigate({ page: "exercises" })}><Icon name="search" /></button>
               <button type="button" className="avatar" onClick={() => setOverlay({ type: "account" })} aria-label="Conta e ajustes">
                 {username.charAt(0).toUpperCase()}
               </button>
@@ -292,6 +297,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           onEditPlan={(template) => setOverlay({ type: "plan", template })}
         />
       )}
+      {page === "exercises" && <ExercisesPage onShowExecution={openExecution} />}
       {page === "workout" && routedSeries && route.page === "workout" && (
         <WorkoutPage
           snapshot={snapshot}
@@ -316,6 +322,8 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           onMove={(session, date) => mutate((current) => moveSession(current, session.id, date))}
           onShowExecution={openExecution}
           executionOpen={overlay?.type === "execution"}
+          rest={rest?.sessionId === routedSession.id && routedSession.status === "ongoing" ? rest : null}
+          onChangeRest={(next) => setRest(next && { ...next, sessionId: routedSession.id })}
         />
       )}
 

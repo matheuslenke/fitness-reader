@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-mcp/
+# Os modelos dos planos ficam no repositório; os outros vêm de scripts/fetch-models3d.mjs.
+public/models3d/
 *.tsbuildinfo
 .DS_Store
 *.log

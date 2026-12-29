@@ -9,7 +9,7 @@ O `docker-compose.yml` roda o app sem o Supabase Cloud. O frontend não muda: el
 | `migrate` | aplica `supabase/migrations` pendentes e termina |
 | `rest` | PostgREST, em `/rest/v1/*` |
 | `mcp` | servidor MCP (`mcp/`), em `/mcp`: a IA de cada pessoa monta e acompanha a série dela |
-| `web` | nginx com o build do Vite e o proxy dos caminhos acima |
+| `web` | nginx com o build do Vite, os modelos 3D (uns 300 MB, baixados do GitHub no build) e o proxy dos caminhos acima |
 
 Variáveis: `.env.example`. O cadastro fica aberto; `DISABLE_SIGNUP=true` fecha.
 

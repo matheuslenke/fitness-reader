@@ -5,6 +5,7 @@ export type Route =
   | { page: "calendar"; day?: string }
   | { page: "progress" }
   | { page: "plans" }
+  | { page: "exercises" }
   | { page: "workout"; seriesId: string; group: string }
   | { page: "session"; sessionId: string };
 
@@ -18,6 +19,8 @@ export function toHash(route: Route): string {
       return "#/evolucao";
     case "plans":
       return "#/planos";
+    case "exercises":
+      return "#/exercicios";
     case "workout":
       return `#/treino/${encodeURIComponent(route.seriesId)}/${encodeURIComponent(route.group)}`;
     case "session":
@@ -41,6 +44,7 @@ export function parseHash(hash: string): Route {
   }
   if (page === "evolucao") return { page: "progress" };
   if (page === "planos") return { page: "plans" };
+  if (page === "exercicios") return { page: "exercises" };
   if (page === "treino" && first && second) {
     return { page: "workout", seriesId: first, group: second };
   }

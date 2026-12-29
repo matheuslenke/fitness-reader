@@ -5,11 +5,14 @@ import type { Exercise } from "../types/fitness";
 import { Model3D } from "./Model3D";
 import { Sheet } from "./ui";
 
+/** Basta o nome para mostrar um exercício que não está em nenhum plano. */
+export type ExecutionTarget = Pick<Exercise, "name"> & Partial<Pick<Exercise, "videoUrl">>;
+
 export function hasExecution(exercise: Exercise): boolean {
   return getEmbedUrl(exercise.videoUrl) !== "" || findModel3D(exercise.name) != null;
 }
 
-export function ExecutionSheet({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
+export function ExecutionSheet({ exercise, onClose }: { exercise: ExecutionTarget; onClose: () => void }) {
   const model = findModel3D(exercise.name);
   const embed = getEmbedUrl(exercise.videoUrl, { autoplay: true });
   const [view, setView] = useState<"model" | "video">(model ? "model" : "video");

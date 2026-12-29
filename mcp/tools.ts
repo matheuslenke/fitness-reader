@@ -3,7 +3,7 @@ import {
   addDays, getLoadHistories, getNextGroup, getSeriesGroups, getSessionDay, getWeeklyGoal,
   getWeekKeys, getWeekStreak, groupSessionsByDay, countCheckinDays,
 } from "../src/lib/checkins";
-import { listExercisesWithModel } from "../src/lib/models3d";
+import { searchExercises } from "../src/lib/models3d";
 import {
   addExerciseWeightEntry, addFinishedSession, addManualCheckin, addProfileMetric, createSeries, deletePlanTemplate,
   deleteSeries, getSeriesById, getSessionById, getTemplateById, instantiateExercisesFromTemplate, isBundledPlan,
@@ -203,18 +203,15 @@ export const TOOLS: Tool[] = [
   tool({
     name: "buscar_exercicios",
     title: "Buscar exercícios",
-    description: "Exercícios que têm animação 3D no app, com os músculos trabalhados. Use estes nomes ao montar um plano; outros nomes também são aceitos, mas ficam sem animação.",
-    input: { busca: z.string().trim().max(60).optional().describe("Parte do nome ou do músculo; sem valor, lista todos") },
+    description: "Procura na base de exercícios com animação 3D no app, com os músculos trabalhados. Mostra até 60 por busca. Use estes nomes ao montar um plano; outros nomes também são aceitos, mas ficam sem animação.",
+    input: { busca: z.string().trim().max(60).optional().describe("Parte do nome ou do músculo, como \"remada halteres\" ou \"glúteos\"") },
     kind: "read",
     run: async (_account, { busca }) => {
-      const plain = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const words = plain(busca ?? "").split(/\s+/).filter(Boolean);
-      return listExercisesWithModel()
-        .filter(({ name: exercise, muscles }) => {
-          const haystack = plain([exercise, ...muscles].join(" "));
-          return words.every((word) => haystack.includes(word));
-        })
-        .map(({ name: exercise, muscles }) => ({ nome: exercise, musculos: muscles }));
+      const found = searchExercises(busca ?? "");
+      return {
+        encontrados: found.length,
+        exercicios: found.slice(0, 60).map(({ name: exercise, muscles }) => ({ nome: exercise, musculos: muscles.map(({ label }) => label) })),
+      };
     },
   }),
   tool({

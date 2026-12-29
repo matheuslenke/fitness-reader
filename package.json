@@ -7,6 +7,7 @@
     "dev": "vite",
     "convex:dev": "convex dev --local",
     "build": "tsc -b tsconfig.json tsconfig.mcp.json && vite build",
+    "models3d": "node scripts/fetch-models3d.mjs",
     "build:mcp": "vite build --config vite.mcp.config.ts",
     "preview": "vite preview",
     "deploy": "npm run deploy:frontend",

@@ -10,6 +10,7 @@ npm run dev       # Vite dev server (port 5173)
 npm test          # Logic tests in tests/ (node:test, modules loaded through Vite)
 npm run build     # Type check (app and MCP server) + production build
 npm run build:mcp # Bundle the MCP server into dist-mcp/server.js
+npm run models3d  # Download all 3D models (300 MB, needed only to open them in dev)
 npm run preview   # Preview the production build
 node --test tests/checkins.test.mjs   # One test file
 ```
@@ -70,7 +71,7 @@ Every read and write goes through `ensureAppSnapshot`. When adding a field:
 |------|------|
 | `src/App.tsx` | Session: login and sign-up (`AuthScreen`), AI consent (`AuthorizeScreen`, at `/autorizar`) or the app |
 | `mcp/tools.ts` | The tools the AI can call; `mcp/plans.ts` converts and validates plans; `mcp/server.ts` is HTTP and auth |
-| `src/pages/` | Hoje, Calendário, Evolução, Planos, treino (plan view) and sessão (workout in progress) |
+| `src/pages/` | Hoje, Calendário, Evolução, Planos, exercícios (3D search), treino (plan view) and sessão (workout in progress) |
 | `src/components/ui.tsx` | Icon (two-tone set), Page and Block (staggered entrance), Sheet (native `<dialog>`), CheckButton, PageHeader, GroupPicker |
 | `src/components/art.tsx` | 2D illustrations drawn in SVG: gear, robot coach, week barbell, flame, finish medal |
 | `src/components/BodyMap.tsx` | Body drawn muscle by muscle; `MuscleIcon` crops it as the icon of an exercise |
@@ -96,7 +97,12 @@ For the accounts that receive them, `ensureAppSnapshot` adds bundled plans that 
 
 ### 3D models
 
-From [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the clips, bodies and equipment our exercises use are in `public/models3d/<upstream commit>/`. When a plan brings a new exercise name, add it to `exercise-models.json`; for a model not copied yet, clone upstream and run `node scripts/sync-models3d.mjs <clone>`. New upstream labels need a translation in `models3d.ts` (a test checks). Keep the license files and the credit in `AccountSheet`.
+From [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). All 682 exercises are in the catalog and can be searched in the app (`#/exercicios`, `searchExercises`) and by the AI (`buscar_exercicios`).
+
+- **Files**: the full set is 300 MB, so `public/models3d/` is gitignored and only the models of the plans are committed. The Docker build downloads all of them, at the commit pinned in `models3d-catalog.json`. Run `npm run models3d` to have them all locally; without it, the other models fail to open in dev.
+- **New exercise name in a plan**: add it to `names` (or `similar`) of its model in `exercise-models.json`. The first of `names` is what the app shows, and a name belongs to one model only.
+- **Upgrade**: clone upstream and run `node scripts/sync-models3d.mjs <clone>`, then `git add -f public/models3d`. New exercises need a Portuguese name and new labels a translation in `models3d.ts` (tests check).
+- Keep the license files and the credit in `AccountSheet`.
 
 ### Legacy, do not use or extend
 
