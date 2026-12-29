@@ -247,7 +247,7 @@ strong { font-weight: 600; }
 .exercise.is-completed:not(.is-open) .muscle-icon, .exercise.is-skipped .muscle-icon { opacity: 0.5; }
 .exercise__name { font-size: 1.05rem; font-weight: 600; line-height: 1.25; }
 .exercise.is-completed:not(.is-open) .exercise__name, .exercise.is-skipped .exercise__name { color: var(--ink-2); }
-.exercise__body { display: grid; gap: 12px; overflow: hidden; padding: 0 12px 12px 16px; }
+.exercise__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow: hidden; padding: 0 12px 12px 16px; }
 .exercise__last strong { font-weight: 600; }
 .exercise__body .btn-row { margin-left: -12px; }
 .check { position: relative; display: grid; width: 48px; height: 48px; flex: none; place-items: center; border: 2px solid #757163; border-radius: 16px; color: var(--on-accent); transition: background-color 0.15s, border-color 0.15s; }
@@ -363,6 +363,18 @@ strong { font-weight: 600; }
 .model3d .btn-row { gap: 8px; }
 .model3d__group { display: grid; gap: 8px; }
 .model3d__group h3 { font-size: 1.1rem; }
+/* Dentro do treino: menor e sem prender a rolagem. */
+.model3d--compact { gap: 10px; }
+.model3d--compact .model3d__stage { position: relative; top: auto; height: clamp(210px, 32dvh, 320px); }
+.model3d__controls { position: absolute; inset: auto 8px 8px; display: flex; justify-content: space-between; pointer-events: none; }
+.model3d__controls button, .model3d__hide { display: grid; min-width: 44px; height: 44px; place-items: center; border-radius: 12px; background: rgb(22 22 19 / 0.72); font-size: 0.875rem; font-weight: 600; }
+.model3d__controls button { padding: 0 12px; pointer-events: auto; }
+.model3d__controls button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.model3d__hide { position: absolute; top: 8px; right: 8px; }
+.model3d__avoid { display: grid; gap: 6px; min-width: 0; }
+.model3d__avoid > span { color: var(--ink-2); font-size: 0.875rem; }
+.model3d__avoid > div { display: flex; overflow-x: auto; gap: 8px; margin: 0 -12px 0 -16px; padding: 0 12px 2px 16px; scrollbar-width: none; }
+.model3d__avoid .chip { flex: none; }
 .chip { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink-2); font-weight: 500; text-align: left; }
 .chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
 .chip--mistake[aria-pressed="true"] { border-color: var(--danger); background: var(--danger); }

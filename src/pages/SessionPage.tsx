@@ -13,6 +13,7 @@ import { MuscleIcon } from "../components/BodyMap";
 import { RestBar, unlockSound } from "../components/RestBar";
 import type { Rest } from "../components/RestBar";
 import { hasExecution } from "../components/ExecutionSheet";
+import { InlineModel3D } from "../components/Model3D";
 import { WorkoutPreparation } from "../components/WorkoutPreparation";
 import { CheckButton, Icon, Page, PageHeader, Sheet } from "../components/ui";
 
@@ -25,6 +26,8 @@ type SessionPageProps = {
   onDiscard: (session: Session) => void;
   onMove: (session: Session, date: string) => void;
   onShowExecution: (exercise: Exercise) => void;
+  /** A execução em tela cheia está aberta por cima do treino. */
+  executionOpen: boolean;
 };
 
 const SEQUENCE_LABEL = { "bi-set": "Bi-set", "tri-set": "Tri-set", circuit: "Circuito" } as const;
@@ -124,7 +127,7 @@ function SetRow({
 }
 
 export function SessionPage({
-  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution,
+  snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution, executionOpen,
 }: SessionPageProps) {
   const series = getSeriesById(snapshot, session.seriesId);
   const byId = new Map(
@@ -258,6 +261,7 @@ export function SessionPage({
                 </div>
                 {isOpen && (
                   <motion.div className="exercise__body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
+                    {!readOnly && <InlineModel3D name={exercise.name} paused={executionOpen} />}
                     {details && <p className="muted">{details}</p>}
                     <p className="exercise__last">
                       Última vez: <strong>{previous ? `${describeSets(previous.exercise)} (${formatShortDate(getSessionDay(previous.session))})` : "sem registro neste ciclo"}</strong>

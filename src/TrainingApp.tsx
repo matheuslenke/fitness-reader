@@ -315,6 +315,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           onDiscard={removeSession}
           onMove={(session, date) => mutate((current) => moveSession(current, session.id, date))}
           onShowExecution={openExecution}
+          executionOpen={overlay?.type === "execution"}
         />
       )}
 

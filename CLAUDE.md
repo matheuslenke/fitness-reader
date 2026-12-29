@@ -74,6 +74,7 @@ Every read and write goes through `ensureAppSnapshot`. When adding a field:
 | `src/components/ui.tsx` | Icon (two-tone set), Page and Block (staggered entrance), Sheet (native `<dialog>`), CheckButton, PageHeader, GroupPicker |
 | `src/components/art.tsx` | 2D illustrations drawn in SVG: gear, robot coach, week barbell, flame, finish medal |
 | `src/components/BodyMap.tsx` | Body drawn muscle by muscle; `MuscleIcon` crops it as the icon of an exercise |
+| `src/components/Model3D.tsx` | Lazy 3D player: full size in `ExecutionSheet`, compact (`InlineModel3D`) inside the open exercise of an ongoing session |
 | `src/lib/muscles.ts` | Sets per muscle of a workout or period, from the muscles of the 3D models |
 | `src/lib/models3d.ts` | Finds the 3D model of an exercise by name; Portuguese labels for muscles and mistakes |
 | `src/data/exercise-models.json` | Exercise name → TalktoFit model id (`similar` = closest movement, not exact) |

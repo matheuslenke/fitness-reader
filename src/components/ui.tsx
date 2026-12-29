@@ -14,6 +14,7 @@ const ICONS = {
   close: { line: "M6 6l12 12M18 6 6 18" },
   plus: { line: "M12 5v14M5 12h14" },
   play: { fill: "M8 5.5v13l10.5-6.5z", line: "M8 5.5v13l10.5-6.5z" },
+  pause: { fill: "M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z", line: "M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" },
   edit: { fill: "M5 19l.8-3.8L13 8l3 3-7.2 7.2z", line: "M5 19l.8-3.8L16 5l3 3L8.8 18.2zM13.5 7.5l3 3" },
   timer: { fill: "M12 13V6.5a7 7 0 0 1 7 6.5z", line: "M12 20.5a7.25 7.25 0 1 0 0-14.5 7.25 7.25 0 0 0 0 14.5ZM12 13.25V9.5M9.5 3h5M18.5 6.5l1 1" },
   list: { fill: "M4 5h4v4H4zM4 15h4v4H4z", line: "M4 5h4v4H4zM4 15h4v4H4zM12 7h8M12 17h8" },
