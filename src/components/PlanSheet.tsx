@@ -46,7 +46,7 @@ export function PlanSheet({ template, onClose, onSave }: PlanSheetProps) {
   };
 
   return (
-    <Sheet open onClose={onClose} title="Editar plano">
+    <Sheet onClose={onClose} title="Editar plano">
       <form onSubmit={handleSubmit} className="stack">
         <label className="field">
           <span>Nome</span>

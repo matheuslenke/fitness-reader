@@ -53,9 +53,9 @@ export function RestBar({ rest, onChange }: { rest: Rest; onChange: (rest: Rest 
     });
 
   return (
-    <div className="rest" role="timer" aria-label={`Descanso: ${remaining} segundos`}>
+    <div className={`rest ${remaining <= 5 ? "is-ending" : ""}`} role="timer" aria-label={`Descanso: ${remaining} segundos`}>
       <span className="rest__fill" style={{ transform: `scaleX(${Math.min(1, remaining / rest.total)})` }} aria-hidden />
-      <span className="rest__label">Descanso</span>
+      <span className="rest__label"><Icon name="timer" /> Descanso</span>
       <strong>
         {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
       </strong>

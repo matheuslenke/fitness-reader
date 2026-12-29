@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "motion/react";
 import {
   countCheckinDays, countDoneExercises, countMonthCheckins, getDurationMinutes, getMonthWeeks, getSessionDay,
   getWeeklyGoal, getWeekStreak, groupSessionsByDay, hasCheckin, shiftMonth,
@@ -6,7 +7,8 @@ import {
 import { navigate } from "../lib/router";
 import { formatLongDate, formatMonth, plural, todayStr } from "../lib/utils";
 import type { AppSnapshot, Series, Session } from "../types/fitness";
-import { Icon } from "../components/ui";
+import { EmptyNote, Flame } from "../components/art";
+import { Block, Icon, Page } from "../components/ui";
 
 type CalendarPageProps = {
   snapshot: AppSnapshot;
@@ -50,8 +52,8 @@ export function CalendarPage({ snapshot, activeSeries, initialDay, onCheckin, on
   };
 
   return (
-    <main className="page">
-      <section className="calendar" aria-label={`Check-ins de ${formatMonth(monthKey)}`}>
+    <Page>
+      <Block className="calendar card" label={`Check-ins de ${formatMonth(monthKey)}`}>
         <div className="calendar__nav">
           <button type="button" className="icon-btn" onClick={() => changeMonth(-1)} aria-label="Mês anterior"><Icon name="back" /></button>
           <h2 aria-live="polite">{formatMonth(monthKey)}</h2>
@@ -61,10 +63,16 @@ export function CalendarPage({ snapshot, activeSeries, initialDay, onCheckin, on
           {WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}
           <span>meta</span>
         </div>
-        {getMonthWeeks(monthKey).map((week) => {
+        {getMonthWeeks(monthKey).map((week, weekIndex) => {
           const count = countCheckinDays(days, week);
           return (
-            <div className="calendar__grid" key={week[0]}>
+            <motion.div
+              className="calendar__grid"
+              key={`${monthKey}-${week[0]}`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: weekIndex * 0.04, duration: 0.22 }}
+            >
               {week.map((key) => {
                 const sessions = days.get(key) ?? [];
                 const done = hasCheckin(days, key);
@@ -94,26 +102,33 @@ export function CalendarPage({ snapshot, activeSeries, initialDay, onCheckin, on
               <span className={`week-total ${count >= goal ? "is-met" : ""}`} aria-label={`${count} de ${goal} treinos na semana`}>
                 {week[0]! > today ? "" : `${count}/${goal}`}
               </span>
-            </div>
+            </motion.div>
           );
         })}
-      </section>
+      </Block>
 
-      <p className="calendar__summary">
-        <strong>{plural(monthCount, "dia treinado", "dias treinados")} em {monthName}</strong>
-        <span className="muted">
-          {previousName} teve {previousCount}
-          {streak > 0 && ` · ${plural(streak, "semana seguida", "semanas seguidas")} com treino`}
-        </span>
-      </p>
+      <Block className="stats" label="Resumo">
+        <p className="stat">
+          <Icon name="calendar" size={24} />
+          <strong>{monthCount}</strong>
+          <span>{monthCount === 1 ? "dia treinado" : "dias treinados"} em {monthName}</span>
+          <span className="muted">{previousName} teve {previousCount}</span>
+        </p>
+        <p className="stat stat--heat">
+          <Flame lit={streak > 0} />
+          <strong>{streak}</strong>
+          <span>{streak === 1 ? "semana seguida" : "semanas seguidas"} com treino</span>
+          <span className="muted">{streak > 0 ? "não deixe apagar" : "treine hoje para acender"}</span>
+        </p>
+      </Block>
 
-      <section>
+      <Block>
         <div className="section-title">
           <h2>{selectedDay ? formatLongDate(selectedDay) : `Treinos de ${monthName}`}</h2>
           {selectedDay && <button type="button" className="link" onClick={() => setSelectedDay(null)}>Ver mês todo</button>}
         </div>
         {listed.length === 0 && (
-          <p className="muted">{selectedDay ? "Nenhum treino neste dia." : "Nenhum treino neste mês."}</p>
+          <EmptyNote icon="calendar">{selectedDay ? "Nenhum treino neste dia." : "Nenhum treino neste mês."}</EmptyNote>
         )}
         <ul className="list">
           {listed.map((session) => (
@@ -128,7 +143,7 @@ export function CalendarPage({ snapshot, activeSeries, initialDay, onCheckin, on
                 <span>
                   <strong>{session.group ? `Treino ${session.group}` : "Treino avulso"}</strong>
                   <span className="muted">
-                    {!selectedDay && `${Number(getSessionDay(session).slice(8))} de ${monthName} · `}{describeSession(session)}
+                    {!selectedDay && `Dia ${Number(getSessionDay(session).slice(8))} · `}{describeSession(session)}
                   </span>
                 </span>
               </button>
@@ -151,7 +166,7 @@ export function CalendarPage({ snapshot, activeSeries, initialDay, onCheckin, on
         {!selectedDay && monthKey === today.slice(0, 7) && (
           <p className="muted hint">Esqueceu de registrar? Toque no dia para marcar.</p>
         )}
-      </section>
-    </main>
+      </Block>
+    </Page>
   );
 }

@@ -1,9 +1,14 @@
 import { useState } from "react";
-import { countMonthCheckins, findLoadHistory, getLoadHistories, groupSessionsByDay, shiftMonth } from "../lib/checkins";
+import { AnimatePresence, motion } from "motion/react";
+import { addDays, countMonthCheckins, findLoadHistory, getLoadHistories, groupSessionsByDay, shiftMonth } from "../lib/checkins";
+import { getTrainedMuscles, getWorkoutMuscles, rankMuscles } from "../lib/muscles";
 import { formatDate, formatKg, formatMonth, formatShortDate, todayStr } from "../lib/utils";
 import type { AppSnapshot } from "../types/fitness";
+import { EmptyNote } from "../components/art";
+import { BodyMap, MuscleIcon } from "../components/BodyMap";
+import { Block, Icon, Page } from "../components/ui";
 import { ExerciseSheet } from "../components/ExerciseSheet";
-import { LineChart } from "../components/LineChart";
+import { LineChart, Sparkline } from "../components/LineChart";
 
 type ProgressPageProps = {
   snapshot: AppSnapshot;
@@ -12,6 +17,7 @@ type ProgressPageProps = {
 };
 
 const COLLAPSED_COUNT = 8;
+const MUSCLE_DAYS = 30;
 
 export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPageProps) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -28,24 +34,52 @@ export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPag
   const latest = metrics.at(-1);
   const photos = [...(snapshot.profile.progressPhotos ?? [])].sort((a, b) => b.date.localeCompare(a.date));
 
+  const muscles = getTrainedMuscles(snapshot, addDays(todayStr(), -MUSCLE_DAYS));
+  const topMuscles = rankMuscles(muscles).slice(0, 6);
+
   return (
-    <main className="page">
-      <section>
+    <Page>
+      <Block className="card">
         <div className="section-title"><h2>Dias treinados por mês</h2></div>
         <ol className="bars">
-          {months.map(({ key, count }) => (
-            <li key={key} aria-label={`${formatMonth(key)}: ${count}`}>
+          {months.map(({ key, count }, index) => (
+            <li key={key} className={key === currentMonth ? "is-current" : ""} aria-label={`${formatMonth(key)}: ${count}`}>
               <strong aria-hidden>{count}</strong>
-              <span className="bars__bar" style={{ height: `${(count / maxCount) * 96}px` }} aria-hidden />
+              <motion.span className="bars__bar" style={{ height: `${(count / maxCount) * 110}px` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ type: "spring", stiffness: 170, damping: 20, delay: 0.1 + index * 0.05 }} aria-hidden />
               <span aria-hidden>{formatMonth(key).slice(0, 3)}</span>
             </li>
           ))}
         </ol>
-      </section>
+      </Block>
 
-      <section>
+      <Block className="card">
+        <div className="section-title"><h2>Músculos em {MUSCLE_DAYS} dias</h2></div>
+        {topMuscles.length === 0 ? (
+          <EmptyNote icon="today">Acompanhe um treino pelo app e o corpo acende onde você trabalhou.</EmptyNote>
+        ) : (
+          <>
+            <div className="muscles">
+              <figure><BodyMap side="front" load={muscles} /><figcaption>Frente</figcaption></figure>
+              <figure><BodyMap side="back" load={muscles} /><figcaption>Costas</figcaption></figure>
+              <ol>
+                {topMuscles.map(({ muscle, sets }, index) => (
+                  <li key={muscle}>
+                    <span>{muscle}</span><strong>{Math.round(sets)}</strong>
+                    <span className="meter meter--heat" aria-hidden>
+                      <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: sets / topMuscles[0]!.sets }} transition={{ duration: 0.5, delay: 0.15 + index * 0.05, ease: "easeOut" }} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <p className="muted">Séries feitas. Quando o músculo só ajuda no movimento, conta uma parte.</p>
+          </>
+        )}
+      </Block>
+
+      <Block className="card">
         <div className="section-title"><h2>Cargas</h2></div>
-        {histories.length === 0 && <p className="muted">Preencha os kg durante o treino e a evolução aparece aqui.</p>}
+        {histories.length === 0 && <EmptyNote icon="progress">Preencha os kg durante o treino e a evolução aparece aqui.</EmptyNote>}
         <ul className="list">
           {(showAll ? histories : histories.slice(0, COLLAPSED_COUNT)).map((history) => {
             const last = history.points.at(-1)!;
@@ -53,13 +87,16 @@ export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPag
             return (
               <li key={history.name} className="session-row">
                 <button type="button" className="session-row__main" onClick={() => setSelected(history.name)}>
+                  <MuscleIcon load={getWorkoutMuscles([{ name: history.name, sets: "1" }])} />
                   <span>
                     <strong>{history.name}</strong>
                     <span className="muted">
-                      {formatShortDate(last.date)}
-                      {change !== 0 && ` · ${change > 0 ? "+" : "−"}${formatKg(Math.abs(change))} desde ${formatShortDate(history.points[0]!.date)}`}
+                      {change !== 0
+                        ? `${change > 0 ? "+" : "−"}${formatKg(Math.abs(change))} desde ${formatShortDate(history.points[0]!.date)}`
+                        : formatShortDate(last.date)}
                     </span>
                   </span>
+                  <Sparkline values={history.points.map((point) => point.weight)} />
                   <span className="session-row__value">{formatKg(last.weight)}</span>
                 </button>
               </li>
@@ -71,12 +108,12 @@ export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPag
             {showAll ? "Mostrar menos" : `Ver todos os ${histories.length} exercícios`}
           </button>
         )}
-      </section>
+      </Block>
 
-      <section>
+      <Block className="card">
         <div className="section-title">
           <h2>Peso corporal</h2>
-          <button type="button" className="link" onClick={onAddMetrics}>Registrar</button>
+          <button type="button" className="link" onClick={onAddMetrics}><Icon name="plus" size={18} /> Registrar</button>
         </div>
         {latest ? (
           <>
@@ -84,16 +121,16 @@ export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPag
             {latest.bodyFatPercent != null && <p className="muted">Gordura corporal: {String(latest.bodyFatPercent).replace(".", ",")}%</p>}
           </>
         ) : (
-          <p className="muted">Nenhum peso registrado ainda.</p>
+          <EmptyNote icon="scale">Nenhum peso registrado ainda.</EmptyNote>
         )}
-      </section>
+      </Block>
 
-      <section>
+      <Block className="card">
         <div className="section-title">
           <h2>Fotos</h2>
-          <button type="button" className="link" onClick={onAddPhoto}>Adicionar</button>
+          <button type="button" className="link" onClick={onAddPhoto}><Icon name="plus" size={18} /> Adicionar</button>
         </div>
-        {photos.length === 0 && <p className="muted">Uma foto por mês já mostra bem a diferença.</p>}
+        {photos.length === 0 && <EmptyNote icon="camera">Uma foto por mês já mostra bem a diferença.</EmptyNote>}
         <div className="photos">
           {photos.map((photo) => (
             <figure key={photo.id}>
@@ -102,8 +139,10 @@ export function ProgressPage({ snapshot, onAddMetrics, onAddPhoto }: ProgressPag
             </figure>
           ))}
         </div>
-      </section>
-      {selected && <ExerciseSheet name={selected} history={findLoadHistory(histories, selected)} onClose={() => setSelected(null)} />}
-    </main>
+      </Block>
+      <AnimatePresence>
+        {selected && <ExerciseSheet key={selected} name={selected} history={findLoadHistory(histories, selected)} onClose={() => setSelected(null)} />}
+      </AnimatePresence>
+    </Page>
   );
 }

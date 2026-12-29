@@ -1,10 +1,11 @@
+import { Icon } from "./ui";
 import type { TrainingPreparation } from "../types/fitness";
 
 export function WorkoutPreparation({ preparation }: { preparation: TrainingPreparation | undefined }) {
   if (!preparation) return null;
   return (
     <details className="disclosure">
-      <summary>Aquecimento e orientações</summary>
+      <summary><Icon name="list" /> Aquecimento e orientações <Icon name="next" size={18} /></summary>
       <ul>
         {preparation.movements.map((movement) => (
           <li key={movement.name}>

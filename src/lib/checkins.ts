@@ -183,3 +183,17 @@ export function getLoadHistories(snapshot: AppSnapshot): LoadHistory[] {
 export function findLoadHistory(histories: LoadHistory[], name: string): LoadHistory | null {
   return histories.find((history) => normalizeName(history.name) === normalizeName(name)) ?? null;
 }
+
+/** Séries feitas e o peso total levantado (carga × repetições). */
+export function getSessionTotals(session: Session): { sets: number; volume: number } {
+  let sets = 0;
+  let volume = 0;
+  for (const { weight, setProgress } of session.exercises) {
+    for (const set of setProgress ?? []) {
+      if (!set.completed) continue;
+      sets++;
+      volume += (set.weight ?? weight ?? 0) * set.repetitions;
+    }
+  }
+  return { sets, volume: Math.round(volume) };
+}

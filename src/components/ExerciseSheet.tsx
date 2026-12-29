@@ -31,7 +31,7 @@ export function ExerciseSheet({ name, history, onClose, onAddLoad }: ExerciseShe
   };
 
   return (
-    <Sheet open onClose={onClose} title={name}>
+    <Sheet onClose={onClose} title={name}>
       {points.length > 0 ? (
         <LineChart
           points={points.map(({ date, weight }) => ({ date, value: weight }))}

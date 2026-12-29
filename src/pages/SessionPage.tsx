@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { getSessionDay, isForgotten, parseRestSeconds, countDoneExercises, getDurationMinutes } from "../lib/checkins";
+import { getWorkoutMuscles } from "../lib/muscles";
 import { getPreviousSessionExercise, getSeriesById } from "../lib/storage";
 import { navigate } from "../lib/router";
 import {
@@ -7,11 +9,12 @@ import {
   MAX_REPETITION_COUNT, parseDecimal, plural, todayStr,
 } from "../lib/utils";
 import type { AppSnapshot, Exercise, Session, SessionExercise, SessionSetProgress } from "../types/fitness";
+import { MuscleIcon } from "../components/BodyMap";
 import { RestBar, unlockSound } from "../components/RestBar";
 import type { Rest } from "../components/RestBar";
 import { hasExecution } from "../components/ExecutionSheet";
 import { WorkoutPreparation } from "../components/WorkoutPreparation";
-import { Icon, PageHeader, Sheet } from "../components/ui";
+import { CheckButton, Icon, Page, PageHeader, Sheet } from "../components/ui";
 
 type SessionPageProps = {
   snapshot: AppSnapshot;
@@ -115,9 +118,7 @@ function SetRow({
         <span><strong>{set.repetitions}</strong> reps</span>
         <button type="button" disabled={readOnly || set.repetitions >= MAX_REPETITION_COUNT} aria-label={`Mais uma repetição na série ${number}`} onClick={() => onChange({ repetitions: set.repetitions + 1 })}>+</button>
       </div>
-      <button type="button" className="check" disabled={readOnly} aria-pressed={set.completed} aria-label={`Série ${number} feita`} onClick={onToggle}>
-        <Icon name="check" />
-      </button>
+      <CheckButton pressed={set.completed} disabled={readOnly} label={`Série ${number} feita`} onClick={onToggle} />
     </li>
   );
 }
@@ -211,7 +212,7 @@ export function SessionPage({
         title={`Treino ${session.group}`}
         onBack={() => navigate(readOnly ? { page: "calendar", day } : { page: "today" })}
       />
-      <main className="page">
+      <Page>
         {readOnly ? (
           <p className="muted">
             {doneCount} de {plural(items.length, "exercício feito", "exercícios feitos")}
@@ -240,22 +241,23 @@ export function SessionPage({
               <li key={exercise.id} id={`exercise-${exercise.id}`} className={`exercise is-${item.status} ${isOpen ? "is-open" : ""} ${joined ? "is-joined" : ""}`}>
                 <div className="exercise__head">
                   <button type="button" className="exercise__toggle" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : exercise.id)}>
-                    <span className="exercise__name">{exercise.name}</span>
-                    <span className="muted">
-                      {exercise.sequenceType ? `${SEQUENCE_LABEL[exercise.sequenceType]} · ` : ""}
-                      {item.status === "skipped"
-                        ? "Pulado"
-                        : item.status === "completed" || readOnly
-                          ? item.status === "completed" ? describeSets(item) : "Não feito"
-                          : doneSets > 0 ? `${doneSets} de ${sets.length} séries` : `${exercise.sets} × ${exercise.reps}`}
+                    <MuscleIcon load={getWorkoutMuscles([exercise])} />
+                    <span>
+                      <span className="exercise__name">{exercise.name}</span>
+                      <span className="muted">
+                        {exercise.sequenceType ? `${SEQUENCE_LABEL[exercise.sequenceType]} · ` : ""}
+                        {item.status === "skipped"
+                          ? "Pulado"
+                          : item.status === "completed" || readOnly
+                            ? item.status === "completed" ? describeSets(item) : "Não feito"
+                            : doneSets > 0 ? `${doneSets} de ${sets.length} séries` : `${exercise.sets} × ${exercise.reps}`}
+                      </span>
                     </span>
                   </button>
-                  <button type="button" className="check check--exercise" disabled={readOnly} aria-pressed={item.status === "completed"} aria-label={`${exercise.name} feito`} onClick={() => toggleExercise(itemIndex)}>
-                    <Icon name="check" />
-                  </button>
+                  <CheckButton round pressed={item.status === "completed"} disabled={readOnly} label={`${exercise.name} feito`} onClick={() => toggleExercise(itemIndex)} />
                 </div>
                 {isOpen && (
-                  <div className="exercise__body">
+                  <motion.div className="exercise__body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
                     {details && <p className="muted">{details}</p>}
                     <p className="exercise__last">
                       Última vez: <strong>{previous ? `${describeSets(previous.exercise)} (${formatShortDate(getSessionDay(previous.session))})` : "sem registro neste ciclo"}</strong>
@@ -286,11 +288,11 @@ export function SessionPage({
                             if (skip) openNext(exercise.id);
                           }}
                         >
-                          {item.status === "skipped" ? "Voltar a fazer" : "Pular exercício"}
+                          <Icon name="skip" size={18} /> {item.status === "skipped" ? "Voltar a fazer" : "Pular exercício"}
                         </button>
                       )}
                     </div>
-                  </div>
+                  </motion.div>
                 )}
               </li>
             );
@@ -310,17 +312,24 @@ export function SessionPage({
             />
           </label>
           <button type="button" className="btn btn--danger" onClick={() => onDiscard(session)}>
+            <Icon name="trash" size={18} />
             {readOnly ? "Remover do calendário" : "Descartar treino"}
           </button>
         </div>
-      </main>
+      </Page>
 
       {!readOnly && (
         <footer className="session__bar">
-          {rest && <RestBar rest={rest} onChange={setRest} />}
+          <AnimatePresence>
+            {rest && (
+              <motion.div key="rest" className="rest-wrap" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }}>
+                <RestBar rest={rest} onChange={setRest} />
+              </motion.div>
+            )}
+          </AnimatePresence>
           <div className="session__finish">
             <div>
-              <strong>{doneCount} de {items.length}</strong>
+              <strong>{doneCount} de {plural(items.length, "exercício", "exercícios")}</strong>
               <span className="meter" aria-hidden><span style={{ transform: `scaleX(${items.length ? doneCount / items.length : 0})` }} /></span>
             </div>
             <button
@@ -334,15 +343,17 @@ export function SessionPage({
         </footer>
       )}
 
-      <Sheet open={confirming} onClose={() => setConfirming(false)} title="Finalizar assim mesmo?">
-        <p>
-          {pending.length === 1 ? "Falta 1 exercício" : `Faltam ${pending.length} exercícios`}: {pending.slice(0, 3).map(({ exercise }) => exercise.name).join(", ")}
-          {pending.length > 3 && ` e mais ${pending.length - 3}`}.
-        </p>
-        <p className="muted">O dia conta como treinado do mesmo jeito.</p>
-        <button type="button" className="btn btn--primary btn--block" onClick={() => onFinish(session)}>Finalizar treino</button>
-        <button type="button" className="btn btn--quiet btn--block" onClick={() => setConfirming(false)}>Continuar treinando</button>
-      </Sheet>
+      <AnimatePresence>
+        {confirming && <Sheet key="confirm" onClose={() => setConfirming(false)} title="Finalizar assim mesmo?">
+          <p>
+            {pending.length === 1 ? "Falta 1 exercício" : `Faltam ${pending.length} exercícios`}: {pending.slice(0, 3).map(({ exercise }) => exercise.name).join(", ")}
+            {pending.length > 3 && ` e mais ${pending.length - 3}`}.
+          </p>
+          <p className="muted">O dia conta como treinado do mesmo jeito.</p>
+          <button type="button" className="btn btn--primary btn--block" onClick={() => onFinish(session)}>Finalizar treino</button>
+          <button type="button" className="btn btn--quiet btn--block" onClick={() => setConfirming(false)}>Continuar treinando</button>
+        </Sheet>}
+      </AnimatePresence>
     </div>
   );
 }

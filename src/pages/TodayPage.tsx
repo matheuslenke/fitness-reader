@@ -1,11 +1,15 @@
+import { motion } from "motion/react";
 import {
   countCheckinDays, countDoneExercises, countMonthCheckins, getNextGroup, getSeriesGroups,
   getSessionDay, getWeeklyGoal, getWeekKeys, getWeekStreak, groupSessionsByDay, hasCheckin, isForgotten,
 } from "../lib/checkins";
+import { getWorkoutMuscles, rankMuscles } from "../lib/muscles";
 import { navigate } from "../lib/router";
 import { formatLongDate, formatMonth, formatShortDate, plural, todayStr } from "../lib/utils";
 import type { AppSnapshot, Series, Session } from "../types/fitness";
-import { GroupPicker, Icon } from "../components/ui";
+import { ClipboardArt, CoachArt, Flame, WeekBarbell } from "../components/art";
+import { BodyFlip } from "../components/BodyMap";
+import { Block, GroupPicker, Icon, Page } from "../components/ui";
 
 type TodayPageProps = {
   snapshot: AppSnapshot;
@@ -49,11 +53,12 @@ export function TodayPage({
     .map(getSessionDay)
     .sort()
     .at(-1);
+  const muscles = getWorkoutMuscles(exercises, focus);
 
   return (
-    <main className="page">
+    <Page>
       {ongoing && (
-        <section className={`resume ${forgotten ? "resume--forgotten" : ""}`}>
+        <Block className={`resume ${forgotten ? "resume--forgotten" : ""}`}>
           <p className="resume__title">
             {forgotten
               ? `O treino ${ongoing.group} de ${formatShortDate(getSessionDay(ongoing))} ficou aberto`
@@ -63,6 +68,7 @@ export function TodayPage({
             {countDoneExercises(ongoing)} de {plural(ongoing.exercises.length, "exercício feito", "exercícios feitos")}.
             {forgotten && " Finalize para ele contar no calendário, na data em que aconteceu."}
           </p>
+          <span className="meter" aria-hidden><span style={{ transform: `scaleX(${ongoing.exercises.length ? countDoneExercises(ongoing) / ongoing.exercises.length : 0})` }} /></span>
           <div className="btn-row">
             {forgotten ? (
               <>
@@ -72,36 +78,35 @@ export function TodayPage({
               </>
             ) : (
               <button type="button" className="btn btn--primary btn--block" onClick={() => navigate({ page: "session", sessionId: ongoing.id })}>
-                Continuar treino
+                <Icon name="play" size={20} /> Continuar treino
               </button>
             )}
           </div>
-        </section>
+        </Block>
       )}
 
       {activeSeries && group && (!ongoing || forgotten) && (
-        <section className="next" aria-label="Próximo treino">
-          <div className="next__top">
-            <span className="next__letter" aria-hidden>{group}</span>
-            <div>
+        <Block className="next next--workout" label="Próximo treino">
+          <motion.div key={group} className="next__top" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 300, damping: 30 }}>
+            <div className="next__text">
               <p className="next__when">{trainedToday ? "Hoje está feito. Depois vem" : group === nextGroup ? "Próximo da sequência" : "Você escolheu"}</p>
-              <h2>Treino {group}</h2>
+              <h2><span className="next__letter">{group}</span><span className="visually-hidden">: </span>{focus ?? `Treino ${group}`}</h2>
+              <ul className="tags" aria-label="Músculos mais trabalhados">
+                {rankMuscles(muscles).slice(0, 3).map(({ muscle }) => <li key={muscle}>{muscle}</li>)}
+              </ul>
               <p className="muted">
-                {focus ? `${focus} · ` : ""}{plural(exercises.length, "exercício", "exercícios")}
+                {plural(exercises.length, "exercício", "exercícios")}
                 {lastTime ? ` · última vez ${formatShortDate(lastTime)}` : " · primeira vez"}
               </p>
             </div>
-          </div>
-          <p className="next__preview">
-            {exercises.slice(0, 3).map((exercise) => exercise.name).join(", ")}
-            {exercises.length > 3 && ` e mais ${exercises.length - 3}`}
-          </p>
+            <BodyFlip load={muscles} />
+          </motion.div>
           <button
             type="button"
             className={`btn btn--block btn--big ${trainedToday ? "btn--secondary" : "btn--primary"}`}
             onClick={() => onStart(activeSeries.id, group)}
           >
-            Começar treino {group}
+            <Icon name="play" size={20} /> Começar treino {group}
           </button>
           <div className="next__other">
             <GroupPicker groups={groups} value={group} onChange={onSelectGroup} label="Trocar o treino de hoje" />
@@ -109,22 +114,24 @@ export function TodayPage({
               Ver exercícios
             </button>
           </div>
-        </section>
+        </Block>
       )}
 
       {!activeSeries && !hasPlans && (
-        <section className="next">
+        <Block className="next">
+          <CoachArt />
           <h2>Monte sua série com IA</h2>
           <p className="muted">Conecte o Claude ou outra IA à sua conta e peça a série do seu jeito. Ela aparece aqui pronta para treinar.</p>
-          <button type="button" className="btn btn--primary btn--block btn--big" onClick={onConnectAI}>Conectar uma IA</button>
-        </section>
+          <button type="button" className="btn btn--primary btn--block btn--big" onClick={onConnectAI}><Icon name="spark" size={20} /> Conectar uma IA</button>
+        </Block>
       )}
       {!activeSeries && hasPlans && (
-        <section className="next">
+        <Block className="next">
+          <ClipboardArt />
           <h2>Nenhum ciclo ativo</h2>
           <p className="muted">Escolha um plano para o app sugerir o treino de cada dia.</p>
           <button type="button" className="btn btn--primary btn--block btn--big" onClick={onNewCycle}>Começar um ciclo</button>
-        </section>
+        </Block>
       )}
       {activeSeries && activeSeries.endDate < today && (
         <p className="note">
@@ -133,11 +140,12 @@ export function TodayPage({
         </p>
       )}
 
-      <section className="week" aria-label="Esta semana">
+      <Block className="week" label="Esta semana">
         <div className="section-title">
           <h2>Esta semana</h2>
-          <span>{weekCount} de {goal}</span>
+          <span>{weekCount >= goal ? "Meta batida" : `${weekCount} de ${goal} treinos`}</span>
         </div>
+        <WeekBarbell count={weekCount} goal={goal} />
         <ol className="week__days">
           {week.map((key, index) => {
             const done = hasCheckin(days, key);
@@ -154,17 +162,20 @@ export function TodayPage({
             Já treinei hoje, só marcar
           </button>
         )}
-      </section>
+      </Block>
 
-      <button type="button" className="row-link" onClick={() => navigate({ page: "calendar" })}>
-        <span>
-          <strong>{plural(countMonthCheckins(days, monthKey), "dia treinado", "dias treinados")} em {formatMonth(monthKey).split(" ")[0]}</strong>
-          <span className="muted">
-            {streak > 0 ? `${plural(streak, "semana seguida", "semanas seguidas")} com treino` : "Treine hoje para iniciar uma sequência"}
+      <Block>
+        <button type="button" className="row-link" onClick={() => navigate({ page: "calendar" })}>
+          <Flame size={40} lit={streak > 0} />
+          <span>
+            <strong>{plural(countMonthCheckins(days, monthKey), "dia treinado", "dias treinados")} em {formatMonth(monthKey).split(" ")[0]}</strong>
+            <span className="muted">
+              {streak > 0 ? `${plural(streak, "semana seguida", "semanas seguidas")} com treino` : "Treine hoje para iniciar uma sequência"}
+            </span>
           </span>
-        </span>
-        <Icon name="next" />
-      </button>
-    </main>
+          <Icon name="next" />
+        </button>
+      </Block>
+    </Page>
   );
 }

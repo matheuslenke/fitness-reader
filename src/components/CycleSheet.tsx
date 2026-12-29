@@ -46,7 +46,7 @@ export function CycleSheet({ series, activeSeries, templates, defaultTemplateId,
   };
 
   return (
-    <Sheet open onClose={onClose} title={series ? "Editar ciclo" : "Novo ciclo"}>
+    <Sheet onClose={onClose} title={series ? "Editar ciclo" : "Novo ciclo"}>
       <form onSubmit={handleSubmit} className="stack">
         <label className="field">
           <span>Plano</span>

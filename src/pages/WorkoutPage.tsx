@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { AnimatePresence } from "motion/react";
 import { findLoadHistory, getLoadHistories, getSeriesGroups } from "../lib/checkins";
+import { getWorkoutMuscles, rankMuscles } from "../lib/muscles";
 import { navigate } from "../lib/router";
 import { formatKg, plural } from "../lib/utils";
 import type { AppSnapshot, Exercise, Series } from "../types/fitness";
+import { BodyMap, MuscleIcon } from "../components/BodyMap";
 import { ExerciseSheet } from "../components/ExerciseSheet";
 import { hasExecution } from "../components/ExecutionSheet";
 import { WorkoutPreparation } from "../components/WorkoutPreparation";
-import { GroupPicker, Icon, PageHeader } from "../components/ui";
+import { Block, GroupPicker, Icon, Page, PageHeader } from "../components/ui";
 
 type WorkoutPageProps = {
   snapshot: AppSnapshot;
@@ -21,20 +24,31 @@ export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onSho
   const [selected, setSelected] = useState<Exercise | null>(null);
   const histories = getLoadHistories(snapshot);
   const exercises = series.exercisesByGroup?.[group] ?? [];
-  const preparation = snapshot.templateLibrary.templates
+  const plan = snapshot.templateLibrary.templates
     .find((template) => template.id === series.templateId)
-    ?.groups.find((item) => item.group === group)?.preparation;
+    ?.groups.find((item) => item.group === group);
+  const muscles = getWorkoutMuscles(exercises, plan?.focus);
 
   return (
     <div>
       <PageHeader eyebrow={series.name} title={`Treino ${group}`} onBack={() => window.history.length > 1 ? window.history.back() : navigate({ page: "plans" })} />
-      <main className="page">
+      <Page>
         <GroupPicker
           groups={getSeriesGroups(series)}
           value={group}
           onChange={(next) => navigate({ page: "workout", seriesId: series.id, group: next }, { replace: true })}
         />
-        <WorkoutPreparation preparation={preparation} />
+        <Block className="workout-hero" label="Músculos do treino">
+          <div>
+            <h2>{plan?.focus ?? `Treino ${group}`}</h2>
+            <ul className="tags">
+              {rankMuscles(muscles).slice(0, 5).map(({ muscle }) => <li key={muscle}>{muscle}</li>)}
+            </ul>
+          </div>
+          <BodyMap side="front" load={muscles} />
+          <BodyMap side="back" load={muscles} />
+        </Block>
+        <WorkoutPreparation preparation={plan?.preparation} />
         <p className="muted">{plural(exercises.length, "exercício", "exercícios")}. Toque em um para ver a evolução da carga.</p>
         <ul className="list">
           {exercises.map((exercise) => {
@@ -42,9 +56,10 @@ export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onSho
             return (
               <li key={exercise.id} className="session-row">
                 <button type="button" className="session-row__main" onClick={() => setSelected(exercise)}>
+                  <MuscleIcon load={getWorkoutMuscles([exercise])} />
                   <span>
                     <strong>{exercise.name}</strong>
-                    <span className="muted">{exercise.sets} × {exercise.reps}{exercise.rest ? ` · descanso ${exercise.rest}` : ""}</span>
+                    <span className="muted">{exercise.sets} × {exercise.reps}{exercise.rest && <> · <span className="nowrap">descanso {exercise.rest}</span></>}</span>
                   </span>
                   <span className="session-row__value">{last ? formatKg(last.weight) : "–"}</span>
                 </button>
@@ -58,17 +73,20 @@ export function WorkoutPage({ snapshot, series, group, onStart, onAddLoad, onSho
           })}
         </ul>
         {series.status === "active" && (
-          <button type="button" className="btn btn--primary btn--block btn--big" onClick={() => onStart(series.id, group)}>Começar treino {group}</button>
+          <button type="button" className="btn btn--primary btn--block btn--big" onClick={() => onStart(series.id, group)}><Icon name="play" size={20} /> Começar treino {group}</button>
         )}
-      </main>
-      {selected && (
-        <ExerciseSheet
-          name={selected.name}
-          history={findLoadHistory(histories, selected.name)}
-          onClose={() => setSelected(null)}
-          onAddLoad={(weight) => onAddLoad(series.id, selected.id, weight)}
-        />
-      )}
+      </Page>
+      <AnimatePresence>
+        {selected && (
+          <ExerciseSheet
+            key={selected.id}
+            name={selected.name}
+            history={findLoadHistory(histories, selected.name)}
+            onClose={() => setSelected(null)}
+            onAddLoad={(weight) => onAddLoad(series.id, selected.id, weight)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

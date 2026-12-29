@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
+import { AnimatePresence, motion } from "motion/react";
+import { Flame } from "./components/art";
 import { AccountSheet } from "./components/AccountSheet";
 import { MetricsSheet, PhotoSheet } from "./components/BodySheets";
 import { CheckinSheet } from "./components/CheckinSheet";
@@ -7,10 +9,11 @@ import { ConnectAISheet } from "./components/ConnectAISheet";
 import { CycleSheet } from "./components/CycleSheet";
 import type { CyclePayload } from "./components/CycleSheet";
 import { ExecutionSheet } from "./components/ExecutionSheet";
+import { FinishSheet } from "./components/FinishSheet";
 import { PlanSheet } from "./components/PlanSheet";
 import { Icon, PageHeader, Sheet, Spinner } from "./components/ui";
 import type { IconName } from "./components/ui";
-import { getNextGroup, getSessionDay, getWeeklyGoal, isForgotten } from "./lib/checkins";
+import { getNextGroup, getSessionDay, getWeeklyGoal, getWeekStreak, groupSessionsByDay, isForgotten } from "./lib/checkins";
 import { navigate, toHash, useRoute } from "./lib/router";
 import type { Route } from "./lib/router";
 import {
@@ -40,6 +43,7 @@ type Overlay =
   | { type: "cycle"; series: Series | null; templateId?: string }
   | { type: "plan"; template: PlanTemplate }
   | { type: "execution"; exercise: Exercise }
+  | { type: "finished"; session: Session }
   | { type: "confirm"; title: string; text: string; action: string; danger?: boolean; onConfirm: () => void };
 
 const TABS: { route: Route; label: string; icon: IconName }[] = [
@@ -103,7 +107,8 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
     mutate((current) => updateSessionStatus(current, session.id, "finished"));
     setSelectedGroup(null);
     const day = getSessionDay(session);
-    showToast(`Treino ${session.group} registrado em ${formatShortDate(day)}.`);
+    if (route.page === "session" && !isForgotten(session)) setOverlay({ type: "finished", session: { ...session, finishedAt: new Date().toISOString() } });
+    else showToast(`Treino ${session.group} registrado em ${formatShortDate(day)}.`);
     navigate({ page: "calendar", day }, { replace: route.page === "session" });
   };
 
@@ -223,6 +228,8 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
       ? "today"
       : route.page;
   const isTab = page !== "session";
+  const activeTab = page === "workout" ? "plans" : page;
+  const streak = getWeekStreak(groupSessionsByDay(snapshot.sessions), todayStr());
 
   return (
     <div className={isTab ? "shell" : ""}>
@@ -230,9 +237,16 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
         <PageHeader
           title={page === "today" ? formatLongDate(todayStr()).replace(/-feira/, "") : TITLES[page]}
           action={
-            <button type="button" className="avatar" onClick={() => setOverlay({ type: "account" })} aria-label="Conta e ajustes">
-              {username.charAt(0).toUpperCase()}
-            </button>
+            <>
+              {page === "today" && streak > 0 && (
+                <span className="streak-pill" role="img" aria-label={`${plural(streak, "semana seguida", "semanas seguidas")} com treino`}>
+                  <Flame size={18} /> {streak}
+                </span>
+              )}
+              <button type="button" className="avatar" onClick={() => setOverlay({ type: "account" })} aria-label="Conta e ajustes">
+                {username.charAt(0).toUpperCase()}
+              </button>
+            </>
           }
         />
       )}
@@ -307,113 +321,133 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
       {isTab && (
         <nav className="tabs" aria-label="Navegação principal">
           {TABS.map((tab) => (
-            <a key={tab.label} href={toHash(tab.route)} aria-current={(page === "workout" ? "plans" : page) === tab.route.page ? "page" : undefined}>
+            <a key={tab.label} href={toHash(tab.route)} aria-current={activeTab === tab.route.page ? "page" : undefined}>
+              {activeTab === tab.route.page && <motion.span className="tabs__thumb" layoutId="tab" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <Icon name={tab.icon} />
-              {tab.label}
+              <span>{tab.label}</span>
             </a>
           ))}
         </nav>
       )}
 
-      {overlay?.type === "account" && (
-        <AccountSheet
-          username={username}
-          weeklyGoal={getWeeklyGoal(snapshot, activeSeries)}
-          onChangeGoal={(goal) => mutate((current) => setWeeklyGoal(current, goal))}
-          onConnectAI={openConnectAI}
-          onExport={handleExport}
-          onImport={(file) => void handleImport(file)}
-          onLogout={() => void onLogout()}
-          onClose={closeOverlay}
-        />
-      )}
-      {overlay?.type === "connect" && <ConnectAISheet onClose={closeOverlay} />}
-      {overlay?.type === "metrics" && (
-        <MetricsSheet
-          initialWeight={snapshot.profile.metrics[0]?.bodyWeight ?? null}
-          onClose={closeOverlay}
-          onSave={(weight, bodyFat) => {
-            mutate((current) => addProfileMetric(current, weight, bodyFat));
-            closeOverlay();
-            showToast("Peso registrado.");
-          }}
-        />
-      )}
-      {overlay?.type === "photo" && (
-        <PhotoSheet
-          onClose={closeOverlay}
-          onSave={(photo) => {
-            mutate((current) => addProgressPhoto(current, photo));
-            closeOverlay();
-            showToast("Foto adicionada.");
-          }}
-        />
-      )}
-      {overlay?.type === "checkin" && (
-        <CheckinSheet
-          day={overlay.day}
-          series={snapshot.series}
-          suggestedGroup={activeSeries ? getNextGroup(activeSeries, snapshot.sessions) : null}
-          onClose={closeOverlay}
-          onSave={(payload) => {
-            mutate((current) => addManualCheckin(current, payload));
-            closeOverlay();
-            showToast(`Check-in marcado em ${formatShortDate(payload.date)}.`);
-          }}
-        />
-      )}
-      {overlay?.type === "cycle" && (
-        <CycleSheet
-          series={overlay.series}
-          activeSeries={activeSeries}
-          templates={snapshot.templateLibrary.templates}
-          defaultTemplateId={overlay.templateId}
-          onClose={closeOverlay}
-          onSave={(payload) => saveCycle(overlay.series, payload)}
-          onDelete={(series) =>
-            setOverlay({
-              type: "confirm",
-              title: `Excluir “${series.name}”?`,
-              text: "As cargas registradas nele somem. Os check-ins continuam no calendário, sem o detalhe dos exercícios.",
-              action: "Excluir ciclo",
-              danger: true,
-              onConfirm: () => {
-                mutate((current) => deleteSeries(current, series.id));
-                closeOverlay();
-                showToast("Ciclo excluído.");
-              },
-            })
-          }
-        />
-      )}
-      {overlay?.type === "plan" && (
-        <PlanSheet
-          template={overlay.template}
-          onClose={closeOverlay}
-          onSave={(template) => {
-            mutate((current) => updatePlanTemplate(current, template));
-            closeOverlay();
-            showToast("Plano salvo.");
-          }}
-        />
-      )}
-      {overlay?.type === "execution" && <ExecutionSheet exercise={overlay.exercise} onClose={closeOverlay} />}
-      {overlay?.type === "confirm" && (
-        <Sheet key="confirm" open onClose={closeOverlay} title={overlay.title}>
-          <p>{overlay.text}</p>
-          <button type="button" className={`btn btn--block ${overlay.danger ? "btn--danger" : "btn--primary"}`} onClick={overlay.onConfirm}>{overlay.action}</button>
-          <button type="button" className="btn btn--quiet btn--block" onClick={closeOverlay}>Voltar</button>
-        </Sheet>
-      )}
+      <AnimatePresence>
+        {overlay?.type === "account" && (
+          <AccountSheet key="AccountSheet"
+            username={username}
+            weeklyGoal={getWeeklyGoal(snapshot, activeSeries)}
+            onChangeGoal={(goal) => mutate((current) => setWeeklyGoal(current, goal))}
+            onConnectAI={openConnectAI}
+            onExport={handleExport}
+            onImport={(file) => void handleImport(file)}
+            onLogout={() => void onLogout()}
+            onClose={closeOverlay}
+          />
+        )}
+        {overlay?.type === "connect" && <ConnectAISheet key="ConnectAISheet" onClose={closeOverlay} />}
+        {overlay?.type === "metrics" && (
+          <MetricsSheet key="MetricsSheet"
+            initialWeight={snapshot.profile.metrics[0]?.bodyWeight ?? null}
+            onClose={closeOverlay}
+            onSave={(weight, bodyFat) => {
+              mutate((current) => addProfileMetric(current, weight, bodyFat));
+              closeOverlay();
+              showToast("Peso registrado.");
+            }}
+          />
+        )}
+        {overlay?.type === "photo" && (
+          <PhotoSheet key="PhotoSheet"
+            onClose={closeOverlay}
+            onSave={(photo) => {
+              mutate((current) => addProgressPhoto(current, photo));
+              closeOverlay();
+              showToast("Foto adicionada.");
+            }}
+          />
+        )}
+        {overlay?.type === "checkin" && (
+          <CheckinSheet key="CheckinSheet"
+            day={overlay.day}
+            series={snapshot.series}
+            suggestedGroup={activeSeries ? getNextGroup(activeSeries, snapshot.sessions) : null}
+            onClose={closeOverlay}
+            onSave={(payload) => {
+              mutate((current) => addManualCheckin(current, payload));
+              closeOverlay();
+              showToast(`Check-in marcado em ${formatShortDate(payload.date)}.`);
+            }}
+          />
+        )}
+        {overlay?.type === "cycle" && (
+          <CycleSheet key="CycleSheet"
+            series={overlay.series}
+            activeSeries={activeSeries}
+            templates={snapshot.templateLibrary.templates}
+            defaultTemplateId={overlay.templateId}
+            onClose={closeOverlay}
+            onSave={(payload) => saveCycle(overlay.series, payload)}
+            onDelete={(series) =>
+              setOverlay({
+                type: "confirm",
+                title: `Excluir “${series.name}”?`,
+                text: "As cargas registradas nele somem. Os check-ins continuam no calendário, sem o detalhe dos exercícios.",
+                action: "Excluir ciclo",
+                danger: true,
+                onConfirm: () => {
+                  mutate((current) => deleteSeries(current, series.id));
+                  closeOverlay();
+                  showToast("Ciclo excluído.");
+                },
+              })
+            }
+          />
+        )}
+        {overlay?.type === "plan" && (
+          <PlanSheet key="PlanSheet"
+            template={overlay.template}
+            onClose={closeOverlay}
+            onSave={(template) => {
+              mutate((current) => updatePlanTemplate(current, template));
+              closeOverlay();
+              showToast("Plano salvo.");
+            }}
+          />
+        )}
+        {overlay?.type === "execution" && <ExecutionSheet key="ExecutionSheet" exercise={overlay.exercise} onClose={closeOverlay} />}
+        {overlay?.type === "finished" && (
+          <FinishSheet
+            key="FinishSheet"
+            session={overlay.session}
+            streak={streak}
+            onClose={closeOverlay}
+          />
+        )}
+        {overlay?.type === "confirm" && (
+          <Sheet key="confirm" onClose={closeOverlay} title={overlay.title}>
+            <p>{overlay.text}</p>
+            <button type="button" className={`btn btn--block ${overlay.danger ? "btn--danger" : "btn--primary"}`} onClick={overlay.onConfirm}>{overlay.action}</button>
+            <button type="button" className="btn btn--quiet btn--block" onClick={closeOverlay}>Voltar</button>
+          </Sheet>
+        )}
+      </AnimatePresence>
 
-      {toast && (
-        <div className={`toast toast--${toast.type} ${isTab ? "" : "toast--session"}`} role={toast.type === "error" ? "alert" : "status"}>
-          <span>{toast.text}</span>
-          {toast.action && (
-            <button type="button" onClick={() => { toast.action!.onClick(); setToast(null); }}>{toast.action.label}</button>
-          )}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.text}
+            initial={{ opacity: 0, x: "-50%", y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, x: "-50%", y: 0, scale: 1 }}
+            exit={{ opacity: 0, x: "-50%", y: 12, scale: 0.96, transition: { duration: 0.15 } }}
+            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            className={`toast toast--${toast.type} ${isTab ? "" : "toast--session"}`} role={toast.type === "error" ? "alert" : "status"}
+          >
+            <span>{toast.text}</span>
+            {toast.action && (
+              <button type="button" onClick={() => { toast.action!.onClick(); setToast(null); }}>{toast.action.label}</button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

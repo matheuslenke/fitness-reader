@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { AuthError } from "@supabase/supabase-js";
+import { GearArt } from "../components/art";
 import { Spinner } from "../components/ui";
 import { supabase } from "../lib/supabase";
 
@@ -57,8 +58,8 @@ export function AuthScreen({ notice, connecting }: AuthScreenProps) {
 
   return (
     <main className="splash">
-      <img src="/icon.svg" alt="" width={72} height={72} />
-      <h1>{isSignUp ? "Crie sua conta" : "Seus treinos e check-ins em um só lugar"}</h1>
+      <GearArt />
+      <h1>{isSignUp ? "Crie sua conta" : <>Seus treinos e <span className="nowrap">check-ins</span> em um só lugar</>}</h1>
       {connecting && <p className="muted">Entre na sua conta para conectar a IA.</p>}
       <form key={isSignUp ? "signup" : "signin"} className="stack login" onSubmit={(event) => void handleSubmit(event)}>
         {isSignUp && (

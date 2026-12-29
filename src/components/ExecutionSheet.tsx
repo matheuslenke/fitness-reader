@@ -29,7 +29,7 @@ export function ExecutionSheet({ exercise, onClose }: { exercise: Exercise; onCl
   const embed = getEmbedUrl(exercise.videoUrl, { autoplay: true });
   const [view, setView] = useState<"model" | "video">(model ? "model" : "video");
   return (
-    <Sheet open onClose={onClose} title={exercise.name}>
+    <Sheet onClose={onClose} title={exercise.name}>
       {model && embed && (
         <div className="segmented" role="group" aria-label="Como ver a execução">
           <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>Modelo 3D</button>

@@ -26,7 +26,7 @@ export function CheckinSheet({ day, series, suggestedGroup, onClose, onSave }: C
   const selectedGroup = groups.includes(group) ? group : (groups[0] ?? "");
 
   return (
-    <Sheet open onClose={onClose} title="Marcar check-in">
+    <Sheet onClose={onClose} title="Marcar check-in">
       <p className="muted">{formatLongDate(day)}</p>
       {series.length > 0 && (
         <label className="field">

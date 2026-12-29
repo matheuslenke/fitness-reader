@@ -35,7 +35,7 @@ export function ConnectAISheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet open onClose={onClose} title="Conectar uma IA">
+    <Sheet onClose={onClose} title="Conectar uma IA">
       <p className="muted">A IA monta sua série, ajusta exercícios e registra treinos direto na sua conta.</p>
       <div className="copy-field">
         <code>{url}</code>

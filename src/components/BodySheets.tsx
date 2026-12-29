@@ -26,7 +26,7 @@ export function MetricsSheet({
   };
 
   return (
-    <Sheet open onClose={onClose} title="Registrar peso">
+    <Sheet onClose={onClose} title="Registrar peso">
       <form onSubmit={handleSubmit} className="stack">
         <div className="field-row">
           <label className="field">
@@ -92,7 +92,7 @@ export function PhotoSheet({
   };
 
   return (
-    <Sheet open onClose={onClose} title="Nova foto">
+    <Sheet onClose={onClose} title="Nova foto">
       <form
         className="stack"
         onSubmit={(event) => {
