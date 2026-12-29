@@ -153,6 +153,7 @@ export function getLoadHistories(snapshot: AppSnapshot): LoadHistory[] {
     for (const group of template.groups) register(group.exercises);
   }
   for (const series of snapshot.series) {
+    register(series.removedExercises ?? []);
     Object.values(series.exercisesByGroup ?? {}).forEach(register);
   }
 

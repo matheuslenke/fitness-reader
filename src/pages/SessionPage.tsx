@@ -126,7 +126,9 @@ export function SessionPage({
   snapshot, session, onChangeSets, onToggleSkip, onFinish, onDiscard, onMove, onShowExecution,
 }: SessionPageProps) {
   const series = getSeriesById(snapshot, session.seriesId);
-  const byId = new Map((series?.exercisesByGroup?.[session.group] ?? []).map((exercise) => [exercise.id, exercise]));
+  const byId = new Map(
+    [...(series?.removedExercises ?? []), ...(series?.exercisesByGroup?.[session.group] ?? [])].map((exercise) => [exercise.id, exercise]),
+  );
   const items = session.exercises.flatMap((item) => {
     const exercise = byId.get(item.exerciseId);
     return exercise ? [{ exercise, item, sets: getSets(exercise, item) }] : [];

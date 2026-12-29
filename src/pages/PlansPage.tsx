@@ -8,11 +8,12 @@ type PlansPageProps = {
   snapshot: AppSnapshot;
   activeSeries: Series | null;
   onNewCycle: (templateId?: string) => void;
+  onConnectAI: () => void;
   onEditCycle: (series: Series) => void;
   onEditPlan: (template: PlanTemplate) => void;
 };
 
-export function PlansPage({ snapshot, activeSeries, onNewCycle, onEditCycle, onEditPlan }: PlansPageProps) {
+export function PlansPage({ snapshot, activeSeries, onNewCycle, onConnectAI, onEditCycle, onEditPlan }: PlansPageProps) {
   const today = todayStr();
   const others = snapshot.series
     .filter((series) => series.id !== activeSeries?.id)
@@ -25,7 +26,7 @@ export function PlansPage({ snapshot, activeSeries, onNewCycle, onEditCycle, onE
       <section>
         <div className="section-title">
           <h2>Ciclo atual</h2>
-          <button type="button" className="link" onClick={() => onNewCycle()}>Novo ciclo</button>
+          {plans.length > 0 && <button type="button" className="link" onClick={() => onNewCycle()}>Novo ciclo</button>}
         </div>
         {activeSeries ? (
           <div className="cycle">
@@ -59,7 +60,7 @@ export function PlansPage({ snapshot, activeSeries, onNewCycle, onEditCycle, onE
             </ul>
           </div>
         ) : (
-          <p className="muted">Nenhum ciclo ativo. Use um dos planos abaixo para começar.</p>
+          <p className="muted">{plans.length > 0 ? "Nenhum ciclo ativo. Use um dos planos abaixo para começar." : "Nenhum ciclo ativo. Ele começa a partir de um plano."}</p>
         )}
       </section>
 
@@ -93,7 +94,11 @@ export function PlansPage({ snapshot, activeSeries, onNewCycle, onEditCycle, onE
       )}
 
       <section>
-        <div className="section-title"><h2>Planos</h2></div>
+        <div className="section-title">
+          <h2>Planos</h2>
+          <button type="button" className="link" onClick={onConnectAI}>Criar com IA</button>
+        </div>
+        {plans.length === 0 && <p className="muted">Você ainda não tem planos. Peça um à sua IA ou importe um arquivo em Conta e ajustes.</p>}
         <ul className="list">
           {plans.map((template) => (
             <li key={template.id} className="session-row">

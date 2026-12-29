@@ -1,4 +1,4 @@
-# Postgres + Supabase Auth (e-mail e senha) + PostgREST + nginx com o frontend.
+# Postgres + Supabase Auth (e-mail e senha) + PostgREST + servidor MCP + nginx com o frontend.
 # Variáveis: ver .env.example. Documentação: docs/self-hosting.md.
 services:
   db:
@@ -37,7 +37,16 @@ services:
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-true}
+      # Entra nos tokens; o servidor MCP e as IAs conferem.
+      GOTRUE_JWT_ISSUER: ${PUBLIC_URL}/auth/v1
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      # Sem servidor de e-mail, a conta nova entra direto, sem confirmar o endereço.
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_PASSWORD_MIN_LENGTH: 8
+      # Login OAuth das IAs que usam o servidor MCP; /autorizar é uma tela do app.
+      GOTRUE_OAUTH_SERVER_ENABLED: "true"
+      GOTRUE_OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION: "true"
+      GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH: /autorizar
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
       # Limita tentativas de login por IP (cabeçalho definido pelo Traefik).
@@ -86,9 +95,29 @@ services:
       default:
         aliases: [fitness-rest]
 
+  # Ferramentas para a IA montar e acompanhar a série, em /mcp.
+  mcp:
+    build:
+      context: .
+      target: mcp
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL}
+      AUTH_URL: http://fitness-auth:9999
+      REST_URL: http://fitness-rest:3000
+      ANON_KEY: ${ANON_KEY:?}
+      # "Hoje" e o dia de cada treino seguem este fuso.
+      TZ: ${APP_TIMEZONE:-America/Sao_Paulo}
+    depends_on:
+      - rest
+    networks:
+      default:
+        aliases: [fitness-mcp]
+
   web:
     build:
       context: .
+      target: web
       args:
         VITE_SUPABASE_URL: ${PUBLIC_URL}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY:?}

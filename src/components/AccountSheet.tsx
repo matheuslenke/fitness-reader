@@ -5,13 +5,14 @@ type AccountSheetProps = {
   username: string;
   weeklyGoal: number;
   onChangeGoal: (goal: number) => void;
+  onConnectAI: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onLogout: () => void;
   onClose: () => void;
 };
 
-export function AccountSheet({ username, weeklyGoal, onChangeGoal, onExport, onImport, onLogout, onClose }: AccountSheetProps) {
+export function AccountSheet({ username, weeklyGoal, onChangeGoal, onConnectAI, onExport, onImport, onLogout, onClose }: AccountSheetProps) {
   return (
     <Sheet open onClose={onClose} title={username}>
       <div className="stack">
@@ -28,6 +29,7 @@ export function AccountSheet({ username, weeklyGoal, onChangeGoal, onExport, onI
             </button>
           </div>
         </div>
+        <button type="button" className="btn btn--secondary btn--block" onClick={onConnectAI}>Conectar uma IA</button>
         <button type="button" className="btn btn--secondary btn--block" onClick={onExport}>Exportar meus dados</button>
         <label className="btn btn--secondary btn--block">
           Importar dados ou plano

@@ -42,6 +42,8 @@ export interface Series {
   templateId?: string;
   /** Exercises per day/group (e.g. "A", "B"). Copied from template, editable per instance. */
   exercisesByGroup?: Record<string, Exercise[]>;
+  /** Exercícios tirados do ciclo que têm histórico: dão nome às cargas e aos treinos já feitos. */
+  removedExercises?: Exercise[];
 }
 
 export type SessionStatus = "ongoing" | "finished" | "canceled";
@@ -142,6 +144,8 @@ export interface PlanTemplate {
  */
 export interface TemplateLibrary {
   templates: PlanTemplate[];
+  /** false: conta criada pelo cadastro, que não recebe os planos que vêm no app. */
+  bundledPlans?: boolean;
 }
 
 export interface TrainingParameters {

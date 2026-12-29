@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { AccountSheet } from "./components/AccountSheet";
 import { MetricsSheet, PhotoSheet } from "./components/BodySheets";
 import { CheckinSheet } from "./components/CheckinSheet";
+import { ConnectAISheet } from "./components/ConnectAISheet";
 import { CycleSheet } from "./components/CycleSheet";
 import type { CyclePayload } from "./components/CycleSheet";
 import { ExecutionSheet } from "./components/ExecutionSheet";
@@ -32,6 +33,7 @@ import type {
 
 type Overlay =
   | { type: "account" }
+  | { type: "connect" }
   | { type: "metrics" }
   | { type: "photo" }
   | { type: "checkin"; day: string }
@@ -209,6 +211,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
 
   const openExecution = (exercise: Exercise) => setOverlay({ type: "execution", exercise });
   const openCheckin = (day: string) => setOverlay({ type: "checkin", day });
+  const openConnectAI = () => setOverlay({ type: "connect" });
   const openNewCycle = (templateId?: string) => setOverlay({ type: "cycle", series: null, templateId });
 
   const routedSession = route.page === "session" ? getSessionById(snapshot, route.sessionId) : null;
@@ -249,6 +252,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           onDiscard={removeSession}
           onCheckin={openCheckin}
           onNewCycle={() => openNewCycle()}
+          onConnectAI={openConnectAI}
         />
       )}
       {page === "calendar" && (
@@ -269,6 +273,7 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           snapshot={snapshot}
           activeSeries={activeSeries}
           onNewCycle={openNewCycle}
+          onConnectAI={openConnectAI}
           onEditCycle={(series) => setOverlay({ type: "cycle", series })}
           onEditPlan={(template) => setOverlay({ type: "plan", template })}
         />
@@ -315,12 +320,14 @@ export function TrainingApp({ user, username, onLogout }: TrainingAppProps) {
           username={username}
           weeklyGoal={getWeeklyGoal(snapshot, activeSeries)}
           onChangeGoal={(goal) => mutate((current) => setWeeklyGoal(current, goal))}
+          onConnectAI={openConnectAI}
           onExport={handleExport}
           onImport={(file) => void handleImport(file)}
           onLogout={() => void onLogout()}
           onClose={closeOverlay}
         />
       )}
+      {overlay?.type === "connect" && <ConnectAISheet onClose={closeOverlay} />}
       {overlay?.type === "metrics" && (
         <MetricsSheet
           initialWeight={snapshot.profile.metrics[0]?.bodyWeight ?? null}

@@ -1,6 +1,7 @@
 node_modules/
 dist/
-tsconfig.tsbuildinfo
+dist-mcp/
+*.tsbuildinfo
 .DS_Store
 *.log
 *.cache

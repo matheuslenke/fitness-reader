@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal workout tracker (PWA-style, mobile-first, pt-BR) at https://treinos.prontera.tech: today's workout, check-in calendar, load progress and training plans.
+Workout tracker (PWA-style, mobile-first, pt-BR) at https://treinos.prontera.tech: today's workout, check-in calendar, load progress and training plans. Anyone can sign up; each account registers its own plans, mostly through the MCP server at `/mcp`.
 
 ## Commands
 
@@ -8,7 +8,8 @@ Personal workout tracker (PWA-style, mobile-first, pt-BR) at https://treinos.pro
 npm ci            # Install
 npm run dev       # Vite dev server (port 5173)
 npm test          # Logic tests in tests/ (node:test, modules loaded through Vite)
-npm run build     # Type check (tsc -b) + production build
+npm run build     # Type check (app and MCP server) + production build
+npm run build:mcp # Bundle the MCP server into dist-mcp/server.js
 npm run preview   # Preview the production build
 node --test tests/checkins.test.mjs   # One test file
 ```
@@ -38,12 +39,13 @@ This replaces, for this project only, the "confirm before every push and deploy"
 - **No state management library** — one snapshot per user, held by `useSyncedSnapshot`
 - **Supabase** (Auth + PostgREST), self-hosted with Docker Compose on Dokploy: see `docs/self-hosting.md`
 - **three.js** for the 3D exercise player
+- **MCP server** in `mcp/` (`@modelcontextprotocol/server` v2, zod): a separate Node service that reuses `src/lib`
 
 ## Architecture
 
 ### Data flow
 
-The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib/useSyncedSnapshot.ts` loads it and exposes `mutate(update)`: the edit applies immediately, is kept in localStorage while unsent, and is written in the background with retries. If loading fails, show the error screen; never fall back to an empty snapshot, because the next write would erase the user's data. If unsent edits meet a newer server version, the user picks one (`conflict` phase).
+The whole user state is one row in `fitness_app_state` (`AppSnapshot`). `src/lib/useSyncedSnapshot.ts` loads it and exposes `mutate(update)`: the edit applies immediately, is kept in localStorage while unsent, and is written in the background with retries. If loading fails, show the error screen; never fall back to an empty snapshot, because the next write would erase the user's data. Writes only succeed on the version they were based on. If the account changed meanwhile (another device or the AI), `src/lib/merge.ts` joins both sides; only when both changed the same thing, or unsent edits from an earlier visit meet a newer version, the user picks one (`conflict` phase).
 
 Every read and write goes through `ensureAppSnapshot`. When adding a field:
 
@@ -58,13 +60,15 @@ Every read and write goes through `ensureAppSnapshot`. When adding a field:
 - **Plano** (`PlanTemplate`) — blueprint with workouts A, B, C...
 - **Ciclo** (`Series` in code) — dated copy of a plan with its own exercises and load history. Only one is active. In the UI "série" always means a set, never a `Series`.
 - **Treino** (`Session`) — one workout. Each set has reps, load and a done flag; exercise load and status are derived by `updateSessionSets`.
+- **Conta** — accounts from the sign-up form have `templateLibrary.bundledPlans: false`: they start empty and never receive the bundled plans, which are the owner's.
 - **Check-in** — a day with a finished session. The day is when it *started*, in the device's time zone. `manual: true` marks check-ins added by hand, with no exercises.
 
 ### Files
 
 | Path | Role |
 |------|------|
-| `src/App.tsx` | Email and password login |
+| `src/App.tsx` | Session: login and sign-up (`AuthScreen`), AI consent (`AuthorizeScreen`, at `/autorizar`) or the app |
+| `mcp/tools.ts` | The tools the AI can call; `mcp/plans.ts` converts and validates plans; `mcp/server.ts` is HTTP and auth |
 | `src/pages/` | Hoje, Calendário, Evolução, Planos, treino (plan view) and sessão (workout in progress) |
 | `src/components/ui.tsx` | Icon, Sheet (native `<dialog>`), PageHeader, GroupPicker |
 | `src/lib/models3d.ts` | Finds the 3D model of an exercise by name; Portuguese labels for muscles and mistakes |
@@ -75,11 +79,15 @@ Every read and write goes through `ensureAppSnapshot`. When adding a field:
 | `supabase/migrations/` | Applied in order by the `migrate` service on each deploy |
 | `src/styles/global.css` | Design tokens (CSS variables) and component classes |
 
+### MCP server
+
+Tools are in Portuguese and run as the connected user: the user's own token goes to PostgREST and RLS isolates accounts, so never give the service a secret or a privileged role. Every write goes through `account.change`, which retries on a concurrent edit, so its callback must be pure. Throw `ToolError` with a message the AI can act on. Use the same `src/lib/storage.ts` functions as the app. When a feature is added to the app, consider whether it needs a tool. Auth flow: `docs/self-hosting.md`.
+
 ### Bundled plans
 
 To add a plan, put its JSON in `imports/` (`{ "templates": [PlanTemplate] }`), register it in `src/data/exercises.ts`, and give every new exercise name a 3D model (below; a test checks).
 
-`ensureAppSnapshot` adds bundled plans that are missing from a saved library, matching by template `id`. So keep ids stable, and note that editing the JSON of an existing plan does not reach users who already have it. Cycles are copies: editing a plan in the app only updates video links in its existing cycles.
+For the accounts that receive them, `ensureAppSnapshot` adds bundled plans that are missing from a saved library, matching by template `id`. So keep ids stable, and note that editing the JSON of an existing plan does not reach users who already have it. Cycles are copies: editing a plan in the app only updates video links in its existing cycles.
 
 ### 3D models
 

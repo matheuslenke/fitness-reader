@@ -114,3 +114,12 @@ for (const entry of modelNames as { id: string; names?: string[]; similar?: stri
 export function findModel3D(name: string | undefined): Model3D | null {
   return (name && byName.get(toKey(name))) || null;
 }
+
+/** Nomes que têm modelo 3D, um por movimento, para quem vai montar um plano. */
+export function listExercisesWithModel(): { name: string; muscles: string[] }[] {
+  return (modelNames as { names?: string[]; similar?: string[] }[]).flatMap((entry) => {
+    const name = entry.names?.[0] ?? entry.similar?.[0];
+    const model = findModel3D(name);
+    return name && model ? [{ name, muscles: model.muscles.map(({ label }) => label) }] : [];
+  });
+}

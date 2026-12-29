@@ -44,6 +44,16 @@ export function buildDefaultSnapshot(): AppSnapshot {
   };
 }
 
+/** Conta criada pelo cadastro: começa sem ciclos e sem os planos que vêm no app. */
+export function buildNewAccountSnapshot(name: string): AppSnapshot {
+  const data = buildDefaultAppData();
+  return {
+    ...data,
+    profile: { ...data.profile, name },
+    templateLibrary: { templates: [], bundledPlans: false },
+  };
+}
+
 export function ensureProfileExtras(data: AppData): AppData {
   const fallback = buildDefaultAppData();
   const profile = data.profile ?? fallback.profile;
@@ -88,6 +98,7 @@ function normalizeTemplateLibrary(
     templateLibrary != null &&
     Array.isArray(templateLibrary.templates)
   ) {
+    if (templateLibrary.bundledPlans === false) return templateLibrary;
     const builtInTemplatesById = new Map(
       defaultTemplateLibrary.templates.map((template) => [template.id, template]),
     );
@@ -377,6 +388,8 @@ export function replaceTemplateLibrary(
 ): AppSnapshot {
   const importedAt = todayStr();
   const templateLibraryWithCreationDates: TemplateLibrary = {
+    // Vale a escolha da conta, não a do arquivo importado.
+    ...(snapshot.templateLibrary.bundledPlans === false ? { bundledPlans: false } : {}),
     templates: templateLibrary.templates.map((template) =>
       template.createdAt ? template : { ...template, createdAt: importedAt },
     ),
@@ -433,11 +446,66 @@ export function updatePlanTemplate(
     ...snapshot,
     series,
     templateLibrary: {
+      ...snapshot.templateLibrary,
       templates: snapshot.templateLibrary.templates.map((template) =>
         template.id === updatedTemplate.id ? updatedTemplate : template,
       ),
     },
   };
+}
+
+/** Cria o plano ou troca o de mesmo id. Os ciclos são cópias e não mudam. */
+export function savePlanTemplate(snapshot: AppSnapshot, template: PlanTemplate): AppSnapshot {
+  const { templates } = snapshot.templateLibrary;
+  const exists = templates.some(({ id }) => id === template.id);
+  return {
+    ...snapshot,
+    templateLibrary: {
+      ...snapshot.templateLibrary,
+      templates: exists
+        ? templates.map((current) => (current.id === template.id ? template : current))
+        : [...templates, template],
+    },
+  };
+}
+
+export function deletePlanTemplate(snapshot: AppSnapshot, id: string): AppSnapshot {
+  return {
+    ...snapshot,
+    templateLibrary: {
+      ...snapshot.templateLibrary,
+      templates: snapshot.templateLibrary.templates.filter((template) => template.id !== id),
+    },
+  };
+}
+
+/** Os planos que vêm no app voltariam sozinhos depois de excluídos. */
+export function isBundledPlan(snapshot: AppSnapshot, id: string): boolean {
+  return (
+    snapshot.templateLibrary.bundledPlans !== false &&
+    defaultTemplateLibrary.templates.some((template) => template.id === id)
+  );
+}
+
+/** Troca os exercícios do ciclo sem perder o nome dos que saem e têm histórico. */
+export function replaceSeriesExercises(
+  snapshot: AppSnapshot,
+  seriesId: string,
+  exercisesByGroup: Record<string, Exercise[]>,
+): AppSnapshot {
+  const series = getSeriesById(snapshot, seriesId);
+  if (!series) return snapshot;
+  const kept = new Set(Object.values(exercisesByGroup).flat().map(({ id }) => id));
+  const used = new Set(Object.keys(series.exerciseWeights ?? {}));
+  for (const session of snapshot.sessions) {
+    if (session.seriesId !== seriesId) continue;
+    for (const { exerciseId } of session.exercises) used.add(exerciseId);
+  }
+  const removedExercises = [
+    ...(series.removedExercises ?? []),
+    ...Object.values(series.exercisesByGroup ?? {}).flat(),
+  ].filter(({ id }) => !kept.has(id) && used.has(id));
+  return updateSeries(snapshot, seriesId, { exercisesByGroup, removedExercises });
 }
 
 export function getTemplateById(
@@ -666,6 +734,49 @@ export function addManualCheckin(
     manual: true,
   };
   return { ...snapshot, sessions: [session, ...snapshot.sessions] };
+}
+
+/** Treino já feito, com as cargas de cada série. Os exercícios sem séries ficam como pulados. */
+export function addFinishedSession(
+  snapshot: AppSnapshot,
+  payload: {
+    date: string;
+    seriesId: string;
+    group: string;
+    sets: Record<string, { repetitions: number; weight: number | null }[]>;
+  },
+): AppSnapshot {
+  const series = getSeriesById(snapshot, payload.seriesId);
+  if (!series) return snapshot;
+  const startedAt = dateToIso(payload.date);
+  const exercises = (series.exercisesByGroup?.[payload.group] ?? []).map(
+    ({ id }): SessionExercise => {
+      const sets = payload.sets[id] ?? [];
+      const weights = sets.flatMap(({ weight }) => (weight == null ? [] : [weight]));
+      return {
+        exerciseId: id,
+        weight: weights.length > 0 ? Math.max(...weights) : null,
+        status: sets.length > 0 ? "completed" : "skipped",
+        setProgress: sets.map((set) => ({ ...set, completed: true })),
+      };
+    },
+  );
+  const session: Session = {
+    id: generateId(),
+    seriesId: payload.seriesId,
+    group: payload.group,
+    status: "finished",
+    startedAt,
+    finishedAt: startedAt,
+    exercises,
+  };
+  let next: AppSnapshot = { ...snapshot, sessions: [session, ...snapshot.sessions] };
+  for (const { exerciseId, weight } of exercises) {
+    if (weight != null && weight > 0) {
+      next = addExerciseWeightEntry(next, payload.seriesId, exerciseId, weight, payload.date);
+    }
+  }
+  return next;
 }
 
 /** Muda o dia do treino mantendo o horário e a duração. */

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { AppSnapshot } from "../types/fitness";
+import { mergeSnapshots, sameJson } from "./merge";
+import { requireSupabase } from "./supabase";
 import { readSupabaseAppState, writeSupabaseAppState } from "./supabaseAppState";
 import type { RemoteState } from "./supabaseAppState";
 
@@ -50,6 +52,10 @@ export function useSyncedSnapshot(user: User) {
   userRef.current = user;
   const snapshotRef = useRef<AppSnapshot | null>(null);
   const baseRef = useRef("");
+  /** O conteúdo da versão baseRef, para juntar com o que mudar na conta. */
+  const baseSnapshotRef = useRef<AppSnapshot | null>(null);
+  /** Envios sem resposta: podem ter sido gravados mesmo assim. */
+  const unconfirmedRef = useRef<AppSnapshot[]>([]);
   const dirtyRef = useRef(false);
   const sendingRef = useRef(false);
   const timerRef = useRef<number>();
@@ -64,16 +70,40 @@ export function useSyncedSnapshot(user: User) {
     if (!dirtyRef.current || sendingRef.current || !sent) return;
     sendingRef.current = true;
     setSyncStatus((status) => (status === "offline" ? status : "saving"));
+    if (!unconfirmedRef.current.includes(sent)) unconfirmedRef.current.push(sent);
     try {
-      const { updatedAt } = await writeSupabaseAppState(userId, sent);
-      baseRef.current = updatedAt;
-      if (snapshotRef.current === sent) {
+      const client = requireSupabase();
+      const written = await writeSupabaseAppState(client, userId, sent, baseRef.current);
+      if (written) {
+        baseRef.current = written.updatedAt;
+        baseSnapshotRef.current = sent;
+      } else {
+        // A conta mudou desde a última leitura (outro aparelho, a IA ou um envio nosso sem resposta).
+        const server = await readSupabaseAppState(client, userRef.current);
+        const ours = unconfirmedRef.current.find((snapshot) => sameJson(snapshot, server.snapshot));
+        const current = snapshotRef.current!;
+        const merged = ours
+          ? current
+          : baseSnapshotRef.current && mergeSnapshots(baseSnapshotRef.current, current, server.snapshot);
+        if (!merged) {
+          setState({ phase: "conflict", device: current, server });
+          return;
+        }
+        baseRef.current = server.updatedAt;
+        baseSnapshotRef.current = ours ?? server.snapshot;
+        if (merged !== current) {
+          snapshotRef.current = merged;
+          setState({ phase: "ready", snapshot: merged });
+        }
+      }
+      unconfirmedRef.current = [];
+      if (written && snapshotRef.current === sent) {
         dirtyRef.current = false;
         storePending(userId, null);
         setSyncStatus("saved");
       } else {
-        // Houve edição durante o envio: a base mudou e falta mandar o resto.
-        storePending(userId, { snapshot: snapshotRef.current!, baseUpdatedAt: updatedAt });
+        // Falta mandar o que foi editado durante o envio ou juntado com a conta.
+        storePending(userId, { snapshot: snapshotRef.current!, baseUpdatedAt: baseRef.current });
         schedule(0);
       }
     } catch {
@@ -86,17 +116,20 @@ export function useSyncedSnapshot(user: User) {
   const flushRef = useRef(flush);
   flushRef.current = flush;
 
-  const adopt = useCallback((snapshot: AppSnapshot, updatedAt: string) => {
+  const adopt = useCallback((snapshot: AppSnapshot, server: RemoteState) => {
     snapshotRef.current = snapshot;
-    baseRef.current = updatedAt;
+    baseRef.current = server.updatedAt;
+    baseSnapshotRef.current = server.snapshot;
+    unconfirmedRef.current = [];
+    dirtyRef.current = false;
     setState({ phase: "ready", snapshot });
   }, []);
 
   const adoptDeviceEdits = useCallback(
-    (snapshot: AppSnapshot, updatedAt: string) => {
-      adopt(snapshot, updatedAt);
+    (snapshot: AppSnapshot, server: RemoteState) => {
+      adopt(snapshot, server);
       dirtyRef.current = true;
-      storePending(userId, { snapshot, baseUpdatedAt: updatedAt });
+      storePending(userId, { snapshot, baseUpdatedAt: server.updatedAt });
       schedule(0);
     },
     [adopt, schedule, userId],
@@ -106,10 +139,13 @@ export function useSyncedSnapshot(user: User) {
     setState({ phase: "loading" });
     const pending = readPending(userId);
     try {
-      const server = await readSupabaseAppState(userRef.current);
-      if (!pending) adopt(server.snapshot, server.updatedAt);
-      else if (pending.baseUpdatedAt === server.updatedAt) {
-        adoptDeviceEdits(pending.snapshot, server.updatedAt);
+      const server = await readSupabaseAppState(requireSupabase(), userRef.current);
+      if (!pending) adopt(server.snapshot, server);
+      else if (sameJson(pending.snapshot, server.snapshot)) {
+        storePending(userId, null);
+        adopt(server.snapshot, server);
+      } else if (pending.baseUpdatedAt === server.updatedAt) {
+        adoptDeviceEdits(pending.snapshot, server);
       } else {
         setState({ phase: "conflict", device: pending.snapshot, server });
       }
@@ -121,10 +157,11 @@ export function useSyncedSnapshot(user: User) {
 
   const resolveConflict = useCallback(
     (choice: "device" | "server", device: AppSnapshot, server: RemoteState) => {
-      if (choice === "device") adoptDeviceEdits(device, server.updatedAt);
+      if (choice === "device") adoptDeviceEdits(device, server);
       else {
         storePending(userId, null);
-        adopt(server.snapshot, server.updatedAt);
+        adopt(server.snapshot, server);
+        setSyncStatus("saved");
       }
     },
     [adopt, adoptDeviceEdits, userId],
@@ -159,19 +196,22 @@ export function useSyncedSnapshot(user: User) {
       }
       if (document.visibilityState !== "visible" || !snapshotRef.current) return;
       // De volta ao app: traz o que mudou em outro aparelho, se nada foi editado aqui.
-      readSupabaseAppState(userRef.current)
+      readSupabaseAppState(requireSupabase(), userRef.current)
         .then((server) => {
-          if (!dirtyRef.current && server.updatedAt !== baseRef.current) {
-            adopt(server.snapshot, server.updatedAt);
+          if (!dirtyRef.current && server.updatedAt > baseRef.current) {
+            adopt(server.snapshot, server);
           }
         })
         .catch(() => undefined);
     };
     window.addEventListener("online", handleOnline);
     document.addEventListener("visibilitychange", handleVisibility);
+    // Lado a lado com a IA no computador, a janela não some: só perde o foco.
+    window.addEventListener("focus", handleVisibility);
     return () => {
       window.removeEventListener("online", handleOnline);
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
     };
   }, [adopt]);
 

@@ -18,12 +18,13 @@ type TodayPageProps = {
   onDiscard: (session: Session) => void;
   onCheckin: (day: string) => void;
   onNewCycle: () => void;
+  onConnectAI: () => void;
 };
 
 const WEEKDAYS = ["S", "T", "Q", "Q", "S", "S", "D"];
 
 export function TodayPage({
-  snapshot, activeSeries, ongoing, selectedGroup, onSelectGroup, onStart, onFinish, onDiscard, onCheckin, onNewCycle,
+  snapshot, activeSeries, ongoing, selectedGroup, onSelectGroup, onStart, onFinish, onDiscard, onCheckin, onNewCycle, onConnectAI,
 }: TodayPageProps) {
   const today = todayStr();
   const days = groupSessionsByDay(snapshot.sessions);
@@ -35,6 +36,7 @@ export function TodayPage({
   const forgotten = ongoing != null && isForgotten(ongoing);
   const trainedToday = hasCheckin(days, today);
 
+  const hasPlans = snapshot.templateLibrary.templates.length > 0;
   const groups = getSeriesGroups(activeSeries);
   const nextGroup = activeSeries ? getNextGroup(activeSeries, snapshot.sessions) : null;
   const group = selectedGroup && groups.includes(selectedGroup) ? selectedGroup : nextGroup;
@@ -110,7 +112,14 @@ export function TodayPage({
         </section>
       )}
 
-      {!activeSeries && (
+      {!activeSeries && !hasPlans && (
+        <section className="next">
+          <h2>Monte sua série com IA</h2>
+          <p className="muted">Conecte o Claude ou outra IA à sua conta e peça a série do seu jeito. Ela aparece aqui pronta para treinar.</p>
+          <button type="button" className="btn btn--primary btn--block btn--big" onClick={onConnectAI}>Conectar uma IA</button>
+        </section>
+      )}
+      {!activeSeries && hasPlans && (
         <section className="next">
           <h2>Nenhum ciclo ativo</h2>
           <p className="muted">Escolha um plano para o app sugerir o treino de cada dia.</p>
